@@ -10,16 +10,17 @@ export const reply=(body:object,status=200)=>Response.json(body,{status,headers}
 export function access(){
   const url=process.env.SUPABASE_URL?.trim()||""
   const key=process.env.SUPABASE_PUBLISHABLE_KEY?.trim()||""
-  const owner=process.env.DRAPE_OWNER_ID?.trim().toLowerCase()||""
+  const owners=(process.env.DRAPE_OWNER_ID||"").split(",").map(s=>s.trim().toLowerCase()).filter(Boolean)
   const signup=process.env.DRAPE_ALLOW_SIGNUP==="true"
+  const uuid=/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/
   const ready=/^https:\/\/[a-z0-9-]+\.supabase\.co\/?$/.test(url)
     &&/^sb_publishable_[\w-]+$/.test(key)&&!key.includes("REPLACE_ME")
-    &&(signup||/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/.test(owner))
-  return {url,key,signup,owner,ready}
+    &&(signup||(owners.length>0&&owners.every(o=>uuid.test(o))))
+  return {url,key,signup,owners,ready}
 }
 export function allowed(id:string){
   const config=access()
-  return config.ready&&(config.signup||config.owner===id)
+  return config.ready&&(config.signup||config.owners.includes(id))
 }
 export function signedOut(){
   const cfg=access()
