@@ -1,10 +1,11 @@
 "use client"
 import {useCallback,useEffect,useRef,useState} from "react"
+import type {MemberProfile} from "./member"
 import type {Piece,Saved,Section} from "./catalog"
 import type {Personal,Studio} from "./personal"
 import type {CustomLook,Profile} from "./closet"
 
-type Data = Personal & Studio & {revision:number;trips:import("./travel").HistoryTrip[];guided:boolean,pieces:Piece[],saved:Saved[],designs:CustomLook[],profiles:Partial<Record<Section,Profile>>}
+type Data = Personal & Studio & {member:MemberProfile;revision:number;trips:import("./travel").HistoryTrip[];guided:boolean,pieces:Piece[],saved:Saved[],designs:CustomLook[],profiles:Partial<Record<Section,Profile>>}
 export type Account={tag:string;name:string|null;email:string;admin:boolean}
 export type SignedIn={wardrobe:Data;account:Account;checked:number}
 const api="/api/wardrobe"
@@ -110,7 +111,7 @@ export function useCloud(){
       const wardrobe=await res.json() as Data
       if(current!==ticket.current)return
       lastRevision.current=wardrobe.revision
-      setSession({...session,wardrobe,checked:Date.now()})
+      setSession({...session,account:{...session.account,name:wardrobe.member?.name||null},wardrobe,checked:Date.now()})
       setError("");broadcast("save")
       return wardrobe
     }catch(e){

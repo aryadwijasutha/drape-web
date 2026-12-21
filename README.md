@@ -1,4 +1,4 @@
-# Drape Web 4.1 • Approval beta
+# Drape Web 4.2 • Approval beta
 
 A standalone Next.js application for Vercel with Supabase Auth, PostgreSQL and private Storage. Drape uses its own email accounts. No ChatGPT sign-in, subscription, model API or service-role key is needed.
 
@@ -6,33 +6,41 @@ A standalone Next.js application for Vercel with Supabase Auth, PostgreSQL and p
 
 ## Updating an existing host
 
-**Already on Web 4.0?** This release keeps the same dependencies, Supabase schema, storage, email templates and account settings. No SQL or new environment values are required.
+**Upgrading from 4.0 or 4.1**  Keep the existing Supabase project, database, storage, email templates and keys. No SQL changes are required. The sample demo now opens by default on standalone builds. To keep it restricted, set `DRAPE_DEMO_ACCESS=owner` before deploying.
 
-1. In your current project, check the version in package.json. Save any local customizations in Git before changing files. If the version starts with 3, follow **Upgrading** below first.
-2. Extract this ZIP to a new folder. Copy the contents into your existing repository at the level containing package.json and vercel.json. Include the new app/demo folder, the lib folder and the tests. Keep your existing .git directory and local secrets. Never commit .env.local.
-3. With Node.js 24, run `npm ci` and `npm run check` from the project root. Push the updated files to the branch connected to your existing Vercel project. If deploying manually, use the same linked project and root. Keep the existing Supabase project and environment settings.
-4. After deployment, sign in as the owner. Click your initials, then **Preview guest demo**. Use **Next look** to choose an outfit and **Try dressing room** or **Try planner** to open it. Reset or refresh to clear sample changes. Check that your personal wardrobe still loads after leaving.
-5. In a signed-out window, verify that the normal landing page and registration mode still work. By default the demo is owner-only on a production build or Vercel preview. A direct visit to /demo without owner access returns a missing-page response. Host-level deployment protection is separate and remains under your control.
+1. Save your current changes in Git. If package.json shows a version starting with 3, follow **Upgrading** below first.
+2. Extract this ZIP to a new folder. Copy the contents into your existing repository at the level containing package.json and vercel.json. Include app/account, app/demo, lib and tests. Keep your .git directory and local secrets. Never commit .env.local.
+3. With Node.js 24, run `npm ci` and `npm run dev`. Open [the landing page](http://localhost:3000/) and try both sample buttons. Stop the development server with Ctrl+C. Run `npm run check` to run all checks and create a production build.
+4. Push to the branch connected to Vercel or deploy to your existing linked project. After deployment, test the landing page while signed out. Sign in with an approved account, open your profile and verify that your existing clothes, calendar and saved outfits still load.
 
-### When you are ready for guests
+### Sample access
 
-Optional environment variable `DRAPE_DEMO_ACCESS` controls only the sample pages. Set it to `public` on the desired Vercel environment and redeploy to show the two demo buttons to guests who can reach the site. Set it to `owner` or remove the variable and redeploy to return to private testing. Registration and approval remain independent. The sample demo cannot upload photos or sync data to an account.
+The home page at / now stays open for returning users. Select **My wardrobe** to return to your account. From the account menu choose **Drape home** to revisit the demo. A home-screen installation uses /wardrobe as its launch address.
 
-### What's new
+- Leave `DRAPE_DEMO_ACCESS` unset or set it to `public` to show **Try dressing room** and **Try planner** to everyone who can reach your standalone site. If the buttons are missing, check .env.local and the Vercel environment for a previous owner override. Restart locally or redeploy after a change.
+- Set it to `owner` for private demo testing. Signed-out visitors and ordinary members will see the regular landing page. Their direct demo requests will return 404. Unknown nonempty values also restrict the demo to the owner.
+- The sample pages use temporary sample data and accept no personal uploads. Refresh, reset or leave to clear the demo. Registration, membership, admin access and host-level deployment protection remain separate.
 
-- Sample dressing room, saved looks, calendar, undo and trip packing for both wardrobes. Each tab starts fresh.
-- Improved waist and hip layering, collar and fabric colors, wide-leg jeans, heel geometry and handbag positioning. Dragging near a front, side or back view snaps to that angle. Unseen fabric surfaces are estimates.
+### Account management
+
+Open your wardrobe and select your initials or photo → **Profile & settings**. You can also visit /account directly when signed in.
+
+- Set a display name, add a photo or remove it. The browser crops a small square JPEG. Only this copy syncs in the private wardrobe document. Dressing room avatars are managed separately.
+- Choose **Last used** for a device-specific starting section, or choose **Men** or **Women** for all devices. Select **Save changes**. A second tab with unsaved changes will show a conflict if it receives a different profile.
+- View your verified login email and role. Both are read-only. **Change password** sends a code to the verified email using the existing Supabase recovery template. Enter the code and confirm your new password.
+- **Sign out other devices** keeps this session active. Other devices may remain connected until their current access expires. **Sign out here** ends this session.
 
 ## What people see
 
 | Address | Purpose |
 | --- | --- |
-| / | Landing page with sample outfits, walkthrough and FAQ. Returning sessions go to the wardrobe. |
-| /demo | Sample dressing room. On a hosted build, only the owner can open it unless guest access is enabled. |
+| / | Landing page with sample outfits, walkthrough and FAQ. Includes a direct wardrobe link for returning sessions. |
+| /demo | Sample dressing room. Available to guests by default. |
 | /demo?view=planner | Sample calendar with three outfits. The same access rules apply. |
 | /register | Email, password and verification code. The member waits for approval in review mode. |
 | /login | Sign-in, verification for returning users and password recovery by code. |
 | /wardrobe | Overview and first-use guide, or an account status screen. |
+| /account | Approved members and the owner can manage their profile, password and sessions. |
 | /admin | Owner dashboard for approvals, search, registration policy and recent changes. |
 | /privacy | Beta data and support information. Confirm the wording and add your support address before invitations. |
 
@@ -68,6 +76,7 @@ Import the GitHub repository or select the existing project, confirm the product
 | SUPABASE_URL | HTTPS project URL ending in .supabase.co |
 | SUPABASE_PUBLISHABLE_KEY | Public project key beginning with sb_publishable_ |
 | DRAPE_SUPPORT_EMAIL | Monitored, public support email for the privacy page |
+| DRAPE_DEMO_ACCESS | Optional. Unset or public for guest samples, owner to restrict them. |
 
 The two Supabase values are required. No admin key is used. Owner identity and registration mode live in PostgreSQL. Environment flags from Web 3 have no effect in Web 4. Configure Vercel audience protection so the intended testers can actually reach your production domain. Keep staging and old deployments private.
 
@@ -94,7 +103,7 @@ Search members by email. Declined accounts can later be approved. Suspend an app
 
 ## Upgrading
 
-- **Web 4.0**  Follow the update steps at the top. Skip one-time setup and keep your current database.
+- **Web 4.0 or 4.1**  Follow the update steps at the top. Skip one-time setup and keep your current database.
 - **Web 3.0 or 3.1 with Supabase**  Back up the database and the actual photo files separately. Test first on a copy. Verify the configured owner’s UID in the same project. Pause new registrations and writes during cutover. Run setup.sql, owner.sql and verify.sql, then deploy Web 4 against that project. Old personal records and photo IDs stay in place. Previously confirmed non-owner accounts start pending and must be reviewed. Confirm access before enabling new sign-ups. Remove DRAPE_OWNER_ID and DRAPE_ALLOW_SIGNUP from the new deployment configuration after verification.
 - **ChatGPT-hosted Drape**  This package includes the newer calendar, trip, styling, bulk upload and photo avatar code. It does not copy identities, wardrobe records or photos from the hosted site. Start with a new wardrobe for testing. Keep the old site until any export, owner mapping, image transfer and restoration have been independently checked.
 - **Future Web 4 releases**  Keep the same project and owner. Run migrations only when the release calls for them. Reapplying setup.sql preserves accounts and mode. Repeating owner.sql with the same UID is a no-op.

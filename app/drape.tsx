@@ -117,6 +117,8 @@ function Wardrobe({current:active,cloud,install}:{current:SignedIn;cloud:Cloud;i
     if(action==="samples"){changeSource(demo);setFocus(all);setPin("");modeChange("Top picks");navigate("Mix & Match")}
   }
   const [section,setSection]=useState<Section>(()=>{
+    const preferred=full.member?.section
+    if(preferred==="Men"||preferred==="Women")return preferred
     try{
       const last=localStorage.getItem(key+".section")
       if(last==="Men"||last==="Women")return last

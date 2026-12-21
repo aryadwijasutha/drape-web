@@ -1,4 +1,5 @@
-import {headers,locked,identity,sameSite,signedOut} from "../../../lib/server"
+import {emptyMember} from "../../member"
+import {accountTag,headers,locked,identity,sameSite,signedOut} from "../../../lib/server"
 import {commit,readState,photoPath,storage,type Entries} from "../../../lib/records"
 import { type Piece, type Saved, groups, colors, fits, patterns, kinds, occasions, samples, women, sections, validOutfit, keyOf } from "../../catalog"
 import { z } from "zod"
@@ -39,6 +40,11 @@ const portrait=z.object({
   vertices:z.string().length(1872).regex(/^[A-Za-z0-9+/]+$/),
   width:within(12),jaw:within(15),depth:within(18),softness:option(100),tone:z.string().regex(/^#[0-9a-f]{6}$/),skin:option(6)
 }).strict()
+const member=z.object({
+  name:z.string().trim().max(50).regex(/^[^\x00-\x1f\x7f]*$/),
+  photo:z.string().min(100).max(65000).regex(/^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]+={0,2}$/).optional(),
+  section:z.enum(["Last used",...sections])
+}).strict()
 const profile=z.object({
   portrait:portrait.optional(),photoBuild:z.object({shoulders:within(16),waist:within(22),hips:within(16)}).optional(),
   measurements:measurements.optional(),
@@ -76,6 +82,7 @@ const calendarChanges=z.array(z.object({
   entry:calendarItem,remove:ids.refine(v=>v.length>0&&v.length<=13)
 })).min(1).max(124).refine(v=>new Set(v.map(c=>c.entry.id)).size===v.length)
 const action=z.discriminatedUnion("op",[
+  z.object({op:z.literal("member"),member}).strict(),
   z.object({op:z.literal("tutorial")}),
   z.object({op:z.literal("saveTrip"),plan:travelPlan,schedule:z.boolean()}),
   z.object({op:z.literal("forgetTrip"),id}),
@@ -97,23 +104,19 @@ const action=z.discriminatedUnion("op",[
   z.object({op:z.literal("save"),look:saved}),
   z.object({op:z.literal("unsave"),look:saved}),
 ])
-// This public tag only detects an account change in an older tab. The owner for
-// every record and image always comes from the server's authenticated request.
-async function accountTag(owner:string){
-  const bytes=await crypto.subtle.digest("SHA-256",new TextEncoder().encode("drape:"+owner))
-  return Array.from(new Uint8Array(bytes),n=>n.toString(16).padStart(2,"0")).join("")
-}
 const error=(message:string,status=400)=>Response.json({message},{status,headers})
 function records(entries:Entries){
   const rows=Object.entries(entries).map(([key,row])=>({key,...row}))
     .sort((a,b)=>b.updated-a.updated||a.key.localeCompare(b.key))
   let guided=false
+  let memberProfile=emptyMember
   const personal:Personal&Studio={tastes:{},favorites:[],calendar:[],votes:[],wishes:[]}
   const pieces:Piece[]=[],saved:Saved[]=[],trips:HistoryTrip[]=[]
   const designs:CustomLook[]=[], profiles:Record<string,Profile>={}
   for(const row of rows){
     const value=JSON.parse(row.details)
     if(row.key==="intro")guided=true
+    else if(row.key==="member")memberProfile=member.safeParse(value).data??emptyMember
     else if(row.key.startsWith("trip/"))trips.push(value)
     else if(row.key.startsWith("v/"))personal.votes.push(value)
     else if(row.key.startsWith("w/"))personal.wishes.push(value)
@@ -125,7 +128,7 @@ function records(entries:Entries){
     else if(row.key.startsWith("p/"))pieces.push(value)
     else if(row.key.startsWith("s/"))saved.push(value)
   }
-  return {guided,pieces,saved,designs,profiles,trips,...personal}
+  return {member:memberProfile,guided,pieces,saved,designs,profiles,trips,...personal}
 }
 export async function GET(req:Request){
   try{
@@ -141,8 +144,9 @@ export async function GET(req:Request){
       return new Response(file,{headers:{...headers,"Content-Type":"image/webp"}})
     }
     const state=await readState(db,owner)
-    const account={tag:await accountTag(owner),name:null,email,admin:session.admin}
-    return Response.json({account,wardrobe:{...records(state.entries),revision:state.revision}},{headers})
+    const wardrobe=records(state.entries)
+    const account={tag:await accountTag(owner),name:wardrobe.member.name||null,email,admin:session.admin}
+    return Response.json({account,wardrobe:{...wardrobe,revision:state.revision}},{headers})
   }catch{return error("Can’t load the wardrobe. Verify your Supabase setup and connection.",503)}
 }
 export async function POST(req:Request){
@@ -170,6 +174,7 @@ async function save(req:Request){
   const remove=(key:string)=>{delete entries[key]}
   const {pieces,saved:stored,designs,calendar,wishes,votes}=records(entries)
   const common=[...pieces,...samples,...women]
+  if(a.op==="member")put("member",a.member)
   if(a.op==="tutorial")put("intro",{completed:true})
   if(a.op==="vote"){
     const key="v/"+a.vote.section+"/"+a.vote.ids.slice().sort().join("~")

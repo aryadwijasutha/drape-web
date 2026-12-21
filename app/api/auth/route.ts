@@ -1,5 +1,5 @@
 import {z} from "zod"
-import {access,client,registration,reply,sameSite} from "../../../lib/server"
+import {access,accountTag,client,identity,registration,reply,sameSite} from "../../../lib/server"
 
 const email=z.string().trim().email().max(254)
 const password=z.string().min(10).max(128)
@@ -11,6 +11,9 @@ const request=z.discriminatedUnion("mode",[
   z.object({mode:z.literal("resend"),email}),
   z.object({mode:z.literal("forgot"),email}),
   z.object({mode:z.literal("reset"),email,token,password}),
+  z.object({mode:z.literal("passwordCode")}).strict(),
+  z.object({mode:z.literal("passwordUpdate"),token,password}).strict(),
+  z.object({mode:z.literal("logoutOthers")}).strict(),
   z.object({mode:z.literal("logout")})
 ])
 export async function POST(req:Request){
@@ -18,11 +21,24 @@ export async function POST(req:Request){
   if(Number(req.headers.get("content-length"))>4096)return reply({message:"Check your details."},413)
   const input=request.safeParse(await req.json().catch(()=>null))
   if(!input.success)return reply({message:"Check your email, password or code."},400)
-  const a=input.data
+  let a=input.data
   if(!access().ready)return reply({message:"Account services are not connected yet."},503)
   const slow=()=>reply({message:"Too many attempts. Please wait a minute before trying again."},429)
   try{
-    const db=await client(),auth=db.auth
+    // Profile actions always use the verified account on this request.
+    let current:Awaited<ReturnType<typeof identity>>=null
+    if(a.mode==="passwordCode"||a.mode==="passwordUpdate"||a.mode==="logoutOthers"){
+      current=await identity()
+      if(!current?.active)return reply({message:"Sign in to an active account first."},403)
+      if(req.headers.get("x-drape-account")!==await accountTag(current.owner))return reply({message:"Your account changed. Reopen Drape before continuing."},409)
+      if(a.mode==="logoutOthers"){
+        const {error}=await current.db.auth.signOut({scope:"others"})
+        return error?reply({message:"Couldn’t sign out other devices. Try again."},502):reply({ok:true})
+      }
+      a=a.mode==="passwordCode"?{mode:"forgot",email:current.email}:
+        {mode:"reset",email:current.email,token:a.token,password:a.password}
+    }
+    const db=current?.db??await client(),auth=db.auth
     if(a.mode==="logout"){
       const {error}=await auth.signOut({scope:"local"})
       return error?reply({message:"Couldn’t sign out. Try again."},502):reply({ok:true})
@@ -30,6 +46,7 @@ export async function POST(req:Request){
     if(a.mode==="forgot"){
       const {error}=await auth.resetPasswordForEmail(a.email)
       if(error?.status===429)return slow()
+      if(error&&current)return reply({message:"Couldn’t send a recovery code. Try again later."},502)
       return reply({checkEmail:true})
     }
     if(a.mode==="signup"||a.mode==="resend"){
@@ -49,7 +66,7 @@ export async function POST(req:Request){
     const {data,error}=a.mode==="login"?await auth.signInWithPassword({email:a.email,password:a.password}):
       await auth.verifyOtp({email:a.email,token:a.token,type:a.mode==="reset"?"recovery":"email"})
     if(error?.status===429)return slow()
-    if(error||!data.user?.email_confirmed_at||!data.session){
+    if(error||!data.user?.email_confirmed_at||!data.session||(current&&current.owner!==data.user.id)){
       if(data.session)await auth.signOut({scope:"local"})
       return reply({message:a.mode==="login"?"Check your email and password, or finish email verification.":"Check the code or request a new one."},401)
     }
@@ -60,6 +77,7 @@ export async function POST(req:Request){
         return reply({message:"Couldn’t update that password. Request a new code and try a different password."},400)
       }
     }
+    if(current)return reply({ok:true})
     const applied=await db.rpc("drape_apply")
     if(applied.error)throw Error()
     return reply({ok:true})

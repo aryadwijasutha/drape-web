@@ -63,3 +63,10 @@ export async function identity(){
   if(problem||!["owner","approved","pending","suspended","declined","inactive"].includes(data))throw Error("Membership service unavailable")
   return {db,owner:user.id,email:user.email,admin:data==="owner",active:data==="owner"||data==="approved",status:String(data)}
 }
+
+// This public tag only detects an account change in an older tab. The owner for
+// every record and image always comes from the server's authenticated request.
+export async function accountTag(owner:string){
+  const bytes=await crypto.subtle.digest("SHA-256",new TextEncoder().encode("drape:"+owner))
+  return Array.from(new Uint8Array(bytes),n=>n.toString(16).padStart(2,"0")).join("")
+}

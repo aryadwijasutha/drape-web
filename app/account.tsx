@@ -1,7 +1,8 @@
 "use client"
 import {useEffect,useState} from "react"
 import {BookOpen,Check,CloudCheck,CloudOff,Download,LoaderCircle,LockKeyhole,LogOut,RefreshCw} from "lucide-react"
-import {PersonStanding,Clock3, ShieldCheck, ShieldX, KeyRound} from "lucide-react"
+import {initials} from "./member"
+import {UserRoundPen,House,Clock3, ShieldCheck, ShieldX, KeyRound} from "lucide-react"
 import {Brand,Modal} from "./ui"
 import type {Cloud,SignedIn} from "./cloud"
 
@@ -70,21 +71,23 @@ export function Welcome({cloud}:{cloud:Cloud}){
 export function AccountButton({current,cloud,install,guide}:{current:SignedIn;cloud:Cloud;install:Install;guide:()=>void}){
   const [open,setOpen]=useState(false)
   const {account,checked}=current
-  const initials=(account.name?.trim().split(/\s+/).slice(0,2).map(n=>Array.from(n)[0]).join("")||Array.from(account.email)[0]||"D").toUpperCase()
+  const photo=current.wardrobe.member?.photo
+  const badge=photo?<img src={photo} alt=""/>:initials(account.name,account.email)
   const active=cloud.busy||cloud.refreshing
   const time=new Date(checked).toLocaleTimeString(undefined,{hour:"2-digit",minute:"2-digit",second:"2-digit"})
   const date=new Date(checked).toDateString()===new Date().toDateString()?"":new Date(checked).toLocaleDateString()+" "
   function close(){setOpen(false);install.show(false)}
   return <>
     <button className="account-toggle" aria-label="Account and sync" aria-haspopup="dialog" aria-expanded={open} onClick={()=>setOpen(true)}>
-      {initials}<span className={cloud.error?"has-error":""}/>
+      {badge}<span className={cloud.error?"has-error":""}/>
     </button>
     {open&&<Modal title="Account and sync" close={close}><div className="inset account-panel">
       <h2>Account and sync</h2>
-      <div className="account-id"><strong aria-hidden="true">{initials}</strong><div>
+      <div className="account-id"><strong aria-hidden="true">{badge}</strong><div>
         <b>{account.name||"Signed in with email"}</b>
         <span>{account.email}</span>
       </div></div>
+      <a className="account-action account-settings" href="/account"><UserRoundPen size={19}/>Profile &amp; settings</a>
       <div className={"account-status"+(cloud.error?" has-error":"")}>
         {active?<LoaderCircle className="spin" size={21}/>:cloud.error?<CloudOff size={21}/>:<CloudCheck size={21}/>}
         <div role="status">
@@ -94,7 +97,7 @@ export function AccountButton({current,cloud,install,guide}:{current:SignedIn;cl
         <button className="text" disabled={active} onClick={cloud.refresh}><RefreshCw size={16}/>Refresh</button>
       </div>
       <p className="account-note">Sign in with this account on another device to see your clothes, saved looks and calendar. Drape checks for updates when you return. Your fitting photo stays in this tab.</p>
-      {account.admin&&<a className="account-action" href="/?preview=demo"><PersonStanding size={19}/>Preview guest demo</a>}
+      <a className="account-action" href="/"><House size={19}/>Drape home</a>
       {account.admin&&<a className="account-action" href="/admin"><ShieldCheck size={19}/>Admin</a>}
       <a className="account-action" href="/privacy"><LockKeyhole size={19}/>Privacy and support</a>
       <button className="account-action" onClick={()=>{close();guide()}}><BookOpen size={19}/>Replay the tutorial</button>

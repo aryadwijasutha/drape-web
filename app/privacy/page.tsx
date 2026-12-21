@@ -12,6 +12,7 @@ export default function Privacy(){
       <p>When the demo is available, sample looks, edits and plans stay in memory in this tab. Refresh, reset or leave the demo to clear them. They never sync to your wardrobe. The demo does not accept personal photos.</p>
       <h2>Accounts and approvals</h2>
       <p>Supabase handles email verification and passwords. The Drape owner sees your email, request date and access status, and can approve or pause access. The admin screen has no wardrobe or photo viewer. Access changes are logged.</p>
+      <p>In Profile &amp; settings you can change your display name, opening section and profile photo. These details sync to your private wardrobe. Only a small square copy of your profile photo is saved. Remove it and save changes to return to initials. This photo is separate from your dressing room avatar.</p>
       <h2>What you save</h2>
       <p>Vercel serves the app. Supabase stores wardrobe details, garment images, looks, trips, calendar entries, preferences and saved avatar settings under your account. Signed-in devices can sync them. Authorized infrastructure operators may access stored data for support or maintenance.</p>
       <p>Photo editing runs in your browser. Check the cutout before saving. An imported link sends the address to Drape’s server, which requests the picture from the source website. Use public links only.</p>

@@ -92,7 +92,7 @@ function Session({initial,reset,signedIn}:{signedIn:boolean;initial:Initial;rese
   return <div className="demo">
     <header>
       <div className="shell demo-bar">
-        <a href={signedIn?"/?preview=demo":"/"} aria-label="Drape home"><Brand/></a>
+        <a href="/" aria-label="Drape home"><Brand/></a>
         <SectionSwitch section={section} change={s=>{choose(s);go(page)}}/>
         <a className="btn dark" href={signedIn?"/wardrobe":"/login"}>{signedIn?"My wardrobe":"Sign in"}</a>
       </div>

@@ -3,7 +3,7 @@
   "name": "Drape — Personal Wardrobe",
   "short_name": "Drape",
   "description": "Save your clothes, style outfits and plan what to wear.",
-  "start_url": "/",
+  "start_url": "/wardrobe",
   "scope": "/",
   "display": "standalone",
   "background_color": "#ffffff",

@@ -11,7 +11,7 @@ Object.assign(process.env,{SUPABASE_URL:"https://mock-project.supabase.co",SUPAB
 const tmp=mkdtempSync(resolve("tests/test-"))
 const photos=new Map(),states=new Map(),access=new Map()
 const email=id=>id+"@example.test"
-let policy="closed",member="pending"
+let policy="closed",member="pending",passwordChangedFor=null,recoverySentTo=null
 const records=[a,b].map(id=>({id,email:email(id),email_confirmed_at:"2026-01-01T00:00:00Z",app_metadata:{},user_metadata:{},aud:"authenticated",role:"authenticated"}))
 function fresh(){
  const jar=new Map()
@@ -27,7 +27,11 @@ globalThis.fetch=async(input,init)=>{
  assert.equal(url.host,"mock-project.supabase.co")
  const path=url.pathname
  if(path==="/rest/v1/rpc/drape_registration")return Response.json(policy)
- if(path==="/auth/v1/signup"||path==="/auth/v1/resend"||path==="/auth/v1/recover")return Response.json({id:b})
+ if(path==="/auth/v1/recover"){
+   recoverySentTo=(await request.json()).email
+   return Response.json({})
+ }
+ if(path==="/auth/v1/signup"||path==="/auth/v1/resend")return Response.json({id:b})
  if(path==="/auth/v1/token"||path==="/auth/v1/verify"){
    const body=await request.json()
    const user=records.find(r=>r.email===body.email)
@@ -39,8 +43,16 @@ globalThis.fetch=async(input,init)=>{
  const token=request.headers.get("authorization")?.slice(7)
  const user=access.get(token)
  if(!user)return Response.json({message:"unauthorized"},{status:401})
- if(path==="/auth/v1/user")return Response.json(user)
- if(path==="/auth/v1/logout"){access.delete(token);return new Response(null,{status:204})}
+ if(path==="/auth/v1/user"){
+   if(request.method==="PUT"&&(await request.json()).password)passwordChangedFor=user.id
+   return Response.json(user)
+ }
+ if(path==="/auth/v1/logout"){
+   if(url.searchParams.get("scope")==="others"){
+     for(const [key,account] of access)if(key!==token&&account.id===user.id)access.delete(key)
+   }else access.delete(token)
+   return new Response(null,{status:204})
+ }
  if(path==="/rest/v1/rpc/drape_access")return Response.json(user.id===a?"owner":member)
  if(path==="/rest/v1/rpc/drape_reserve_import")return Response.json(true)
  if(path==="/rest/v1/rpc/drape_apply")return new Response(null,{status:204})
@@ -90,6 +102,8 @@ try{
  const tryDemo=async jar=>{globalThis.testJar=jar;return demo.canTryDemo()}
  process.env.NODE_ENV="production"
  delete process.env.DRAPE_DEMO_ACCESS
+ assert.equal(await tryDemo(first),true)
+ process.env.DRAPE_DEMO_ACCESS="owner"
  assert.equal(await tryDemo(first),false)
  process.env.DRAPE_DEMO_ACCESS="public"
  assert.equal(await tryDemo(first),true)
@@ -149,6 +163,7 @@ try{
  assert.equal((await importLink(first,"x".repeat(8200))).status,400)
  assert.equal((await importLink(first,"invalid")).status,422)
  const initial=await read(first)
+ assert.deepEqual(initial.wardrobe.member,{name:"",section:"Last used"})
  assert.equal(initial.wardrobe.guided,false)
  const tag=initial.account.tag
  assert.equal((await write(first,tag,{op:"tutorial"})).status,200)
@@ -196,6 +211,50 @@ try{
  assert.equal(outsider.wardrobe.guided,false)
  assert.equal((await get(other,image)).status,404)
  assert.equal((await write(other,tag,{op:"tutorial"})).status,409)
+ const icon="data:image/jpeg;base64,/9j/"+("A".repeat(160))
+ const prefs={name:"Sam",section:"Women",photo:icon}
+ const update={op:"member",member:prefs}
+ const revision=(await read(first)).wardrobe.revision
+ assert.equal((await write(fresh(),tag,update)).status,401)
+ assert.equal((await write(other,tag,update)).status,409)
+ for(const invalid of [{admin:true},{email:email(b)},{name:"a".repeat(51)},{photo:"https://example.test/p.jpg"},{photo:icon.repeat(500)},{section:"All"}]){
+   assert.equal((await write(first,tag,{...update,member:{...prefs,...invalid}})).status,400)
+ }
+ assert.equal((await write(first,tag,{...update,member:{...prefs,name:" Sam "}})).status,200)
+ const checked=await read(phone)
+ assert.equal(checked.account.name,"Sam")
+ assert.equal(checked.account.email,email(a))
+ assert.deepEqual(checked.wardrobe.member,prefs)
+ assert.equal((await write(phone,tag,update,undefined,revision)).status,412)
+ assert.deepEqual((await read(other)).wardrobe.member,{name:"",section:"Last used"})
+ assert.equal((await write(phone,tag,{op:"member",member:{name:"",section:"Men"}})).status,200)
+ assert.deepEqual((await read(first)).wardrobe.member,{name:"",section:"Men"})
+ assert.equal((await read(first)).account.name,null)
+ const personal=async(jar,body,accountTag=tag)=>{
+   globalThis.testJar=jar
+   return auth.POST(new Request(site+"/api/auth",{method:"POST",headers:{...postHeaders,"x-drape-account":accountTag},body:JSON.stringify(body)}))
+ }
+ const code={mode:"passwordCode"}
+ const change={mode:"passwordUpdate",token:"404040",password:"new-test-password"}
+ assert.equal((await personal(fresh(),code)).status,403)
+ assert.equal((await personal(other,code)).status,409)
+ assert.equal((await personal(first,{...code,email:email(b)})).status,400)
+ assert.equal((await personal(first,code)).status,200)
+ assert.equal(recoverySentTo,email(a))
+ assert.equal((await personal(first,{...change,password:"short"})).status,400)
+ assert.equal((await personal(first,{...change,token:"111111"})).status,401)
+ assert.equal(passwordChangedFor,null)
+ assert.equal((await personal(first,change)).status,200)
+ assert.equal(passwordChangedFor,a)
+ assert.equal((await read(first)).account.tag,tag)
+ const revoke={mode:"logoutOthers"}
+ assert.equal((await personal(other,revoke)).status,409)
+ assert.equal((await personal(first,revoke)).status,200)
+ assert.equal((await get(phone)).status,401)
+ assert.equal((await get(first)).status,200)
+ assert.equal((await get(other)).status,200)
+ assert.equal((await login(phone,a)).status,200)
+ console.log("Profile save, isolation, rejected edits, photo removal, password codes and other-device sign-out passed.")
  assert.equal((await login(phone,a,"logout")).status,200)
  assert.equal((await get(phone)).status,401)
  assert.equal((await get(first)).status,200)

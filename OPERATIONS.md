@@ -12,10 +12,15 @@
 
 ## Sample demo release checks
 
-- [ ] In a production build, leave DRAPE_DEMO_ACCESS unset. Confirm a signed-out visitor cannot open /demo or /demo?view=planner. In the owner account, use **Preview guest demo** in the account menu. Production builds use an authenticated owner check. Local development permits the sample demo by default.
+- [ ] With DRAPE_DEMO_ACCESS unset, confirm that signed-out visitors see **Try dressing room** and **Try planner** at /. Verify /demo and /demo?view=planner. Sign in, then use **Drape home** in the account menu to check those links again.
 - [ ] In the women’s section, select the silk blouse, wide-leg jeans, slingback heels and crescent bag. Try untucked, front tuck and tucked. Turn to the side, back and near front in both views. Check the waistband, fabric tone, handbag and heel.
 - [ ] Save a look, add it to the calendar, remove it and undo. Pack a trip. Reset, then reload. Verify that sample edits have cleared and that the personal wardrobe and calendar remain unchanged.
-- [ ] If opening the demo, set DRAPE_DEMO_ACCESS to public in the chosen environment and redeploy. Check both landing links in a signed-out window and verify that the wardrobe and admin endpoints still require membership and owner access respectively. Restore owner access and redeploy to hide the demo again.
+- [ ] To restrict the demo, set DRAPE_DEMO_ACCESS to owner and redeploy. Check that a guest and an ordinary member receive a 404 on both demo routes and the owner still has access. Restore the desired setting after testing.
+
+## Account release checks
+
+- [ ] On an approved test account, open the account menu and choose **Profile & settings**. Save a name, photo and starting section. Check those choices on another device. Verify removal of the photo, conflict handling, and isolation from a second member.
+- [ ] Use **Change password** to test the configured recovery email template and sign in again. Check sign-out here and other-device sign-out separately. Other devices can retain access until their existing access tokens expire.
 
 ## Before sending the link
 
