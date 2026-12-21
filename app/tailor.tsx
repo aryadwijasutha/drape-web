@@ -1,6 +1,6 @@
 "use client"
 import {useId,type ReactNode} from "react"
-import {palette,picture,type Piece} from "./catalog"
+import {palette,picture,type Piece,shirtKind} from "./catalog"
 import {clamp,type Shape} from "./closet"
 import {clothing,accessoryBox,type Cut} from "./fit"
 import {Ink,useArt} from "./art"
@@ -17,12 +17,13 @@ const swatch=(id:string)=>`url(#${id})`
 type Props={p:Piece;s:Shape;all:Piece[];draw:boolean}
 export function Tailored({p,s,all,draw}:Props){
   const m=clothing(p,s,all),id=usePrefix()
-  const [x,y,w,h]=m.box,c=palette[p.color],key=picture(p)
+  const [x,y,w,h]=m.box,key=picture(p)
   const rect={x:x-w/2-3,y:y-h/2-3,w:w+6,h:h+6}
   const bounds={x:rect.x,y:rect.y,width:rect.w,height:rect.h}
   const item=useArt(p,false)
   const img=useCloth(key||"blank",item?.src,m.panels,rect,m.cuff>250,draw)
-  return <g>
+  const c=img?.tone??palette[p.color]
+  return <g data-fabric={img?.tone}>
     <defs>
       <clipPath id={id}>
         {m.panels.map(({d,mirror},i)=><path key={i} d={d} transform={mirror?"scale(-1 1)":undefined}/>)}
@@ -141,6 +142,11 @@ function JacketDetails({m,c,p}:{m:Cut;c:string;p:Piece}){
   const line=closed?`M20 117 Q${m.zip&&y<150?11:19} ${(117+y)/2} 1 ${y}V${m.hem}`:
     `M20 117Q${m.opening+4} 228 ${m.opening*.8} ${m.hem-2}`
   return <>{twin(<g>
+    {shirtKind(p.kind)&&<>
+      {fill("M20 118L43 128L38 159L19 143Z",tint(c,12),.94)}
+      {stitch("M20 118L43 128L38 159L19 143",.5)}
+      {!closed&&Array.from({length:6},(_,i)=><circle key={i} cy={158+25*i} cx={m.opening+4} r={2.1} fill={tint(c,-50)} stroke="#ddd" strokeWidth=".7"/>)}
+    </>}
     {structured&&<>
       {shade("M19 122L47 152L32 156L43 171L22 241Z",.3)}
       {fill("M19 117L43 146L29 152L39 164L20 232Z",tint(c,8),.86)}

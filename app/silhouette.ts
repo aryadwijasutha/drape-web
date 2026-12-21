@@ -96,9 +96,9 @@ export function bounds(alpha:Uint8ClampedArray,w:number,h:number){
   if(x1-x0<4||y1-y0<4||count<32)return null
   return {x:x0,y:y0,w:x1-x0+1,h:y1-y0+1,count}
 }
-export function usable(alpha:Uint8ClampedArray,w:number,h:number){
+export function usable(alpha:Uint8ClampedArray,w:number,h:number,manual=false){
   const crop=bounds(alpha,w,h)
-  if(!crop||crop.count<w*h*.008||crop.count>=w*h*.975)return false
+  if(!crop||crop.count<(manual?80:w*h*.008)||crop.count>=w*h*.975)return false
   const {x,y,w:cw,h:ch}=crop
   if(cw>.94*w&&ch>.94*h&&crop.count>cw*ch*.90)return false
   let border=0

@@ -4,6 +4,7 @@ import assert from "node:assert/strict"
 import {readFileSync} from "node:fs"
 import {PGlite} from "@electric-sql/pglite"
 const db=new PGlite()
+const c=crypto.randomUUID(),d=crypto.randomUUID(),e=crypto.randomUUID(),f=crypto.randomUUID()
 const a=crypto.randomUUID(), b=crypto.randomUUID(), p=crypto.randomUUID()+".webp"
 try{
   await db.exec(`
@@ -11,7 +12,7 @@ try{
     create role authenticated;
     create schema auth;
     create schema storage;
-    create table auth.users(id uuid primary key);
+    create table auth.users(id uuid primary key,email text,email_confirmed_at timestamptz);
     create function auth.uid() returns uuid language sql stable as
       $$ select nullif(current_setting('test.uid',true),'')::uuid $$;
     create function storage.foldername(text) returns text[] language sql immutable as
@@ -21,13 +22,41 @@ try{
     alter table storage.objects enable row level security;
     grant usage on schema auth,storage to authenticated,anon;
     grant all on storage.objects to authenticated,anon;
-    insert into auth.users values ('${a}'),('${b}');
+    insert into auth.users values ('${a}','admin@demo.test',now()),('${b}','new@demo.test',null);
   `)
   const sql=readFileSync("supabase/setup.sql","utf8")
   await db.exec(sql)
   await db.exec(sql)
   const rows=async stmt=>(await db.query(stmt)).rows
   assert.deepEqual(await rows("select public from storage.buckets"),[{public:false}])
+  const check=async(stmt,value)=>assert.equal((await rows("select "+stmt+" as x"))[0].x,value)
+  await check("drape_registration()","closed")
+  await assert.rejects(rows(`select drape_private.bootstrap('${b}')`))
+  await db.exec(`select drape_private.bootstrap('${a}'); update auth.users set email_confirmed_at=now() where id='${b}'`)
+  const verification=await db.exec(readFileSync("supabase/verify.sql","utf8"))
+  const {registration,...checks}=verification[0].rows[0]
+  assert.equal(registration,"review")
+  assert.ok(Object.values(checks).every(b=>b===true),JSON.stringify(checks))
+  assert.equal(verification[1].rows.length,0)
+  await db.exec("set role anon")
+  await check("drape_registration()","review")
+  await assert.rejects(rows("select drape_panel('all','',0)"))
+  await db.exec(`set role authenticated;set test.uid='${b}'`)
+  await check("drape_access()","pending")
+  await check("drape_reserve_import()",false)
+  await assert.rejects(rows("select * from drape_private.members"))
+  await assert.rejects(db.exec(`insert into drape_wardrobes(owner) values('${b}')`))
+  await assert.rejects(db.exec(`insert into storage.objects values('drape-photos','${b}/${p}')`))
+  await assert.rejects(rows("select drape_panel('pending','',0)"))
+  await assert.rejects(rows(`select drape_decide('${b}','approved',1)`))
+  await assert.rejects(rows("select drape_decide(null,'open',1)"))
+  await db.exec(`set test.uid='${a}'`)
+  await check("drape_access()","owner")
+  for(let i=0;i<21;i++)await check("drape_reserve_import()",i<20)
+  await check("drape_panel('pending','new@',0)->>'total'","1")
+  await check(`drape_decide('${a}','suspended',1)`,false)
+  await check(`drape_decide('${b}','approved',1)`,true)
+  await check(`drape_decide('${b}','declined',1)`,false)
   await db.exec("set role anon")
   await assert.rejects(rows("select * from drape_wardrobes"))
   await db.exec(`set role authenticated;set test.uid='${a}'`)
@@ -47,5 +76,34 @@ try{
   assert.deepEqual(await rows("select owner from drape_wardrobes"),[{owner:a}])
   assert.deepEqual(await rows("select name from storage.objects"),[{name:a+"/"+p}])
   assert.deepEqual(await rows("delete from storage.objects returning name"),[{name:a+"/"+p}])
+  await check(`drape_decide('${b}','suspended',2)`,true)
+  await db.exec(`set test.uid='${b}'`)
+  await check("drape_access()","suspended")
+  assert.deepEqual(await rows("select * from drape_wardrobes"),[])
+  assert.deepEqual(await rows("select * from storage.objects"),[])
+  assert.deepEqual(await rows("delete from storage.objects returning name"),[])
+  await db.exec(`reset role;insert into auth.users values('${c}','c@demo.test',now()),('${d}','d@demo.test',now());set role authenticated;set test.uid='${a}'`)
+  await check(`drape_decide('${c}','declined',1)`,true)
+  await check("drape_decide(null,'open',1)",true)
+  await check("drape_decide(null,'closed',1)",false)
+  await db.exec(`reset role;insert into auth.users values('${e}','e@demo.test',now());set role authenticated;`)
+  for(const [id,state] of [[b,"suspended"],[c,"declined"],[d,"pending"],[e,"approved"]]){
+    await db.exec(`set test.uid='${id}';select drape_apply()`)
+    await check("drape_access()",state)
+  }
+  await db.exec(`set test.uid='${a}'`)
+  await check("drape_decide(null,'closed',2)",true)
+  await check(`drape_decide('${b}','approved',3)`,true)
+  await db.exec(`reset role;insert into auth.users values('${f}','f@demo.test',now());set role authenticated;set test.uid='${f}';select drape_apply()`)
+  await check("drape_access()","inactive")
+  await db.exec(`set test.uid='${b}'`)
+  await check("drape_access()","approved")
+  await check("drape_reserve_import()",true)
+  assert.equal((await rows("select * from drape_wardrobes")).length,1)
+  await db.exec(`set test.uid='${a}'`)
+  await check("jsonb_array_length(drape_panel('all','',0)->'events')",6)
+  await db.exec("reset role")
+  await db.exec(sql)
+  await check("drape_registration()","closed")
   console.log("PostgreSQL checks passed for repeatable setup, private bucket, account and image isolation.")
 }finally{await db.close()}

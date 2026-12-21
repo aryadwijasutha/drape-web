@@ -28,7 +28,7 @@ export function affinity(p:Piece,styles:Aesthetic[]){
       (style==="Minimalist"&&p.pattern==="Solid"?1:style==="Streetwear"&&p.pattern==="Printed"?1:0)
   }))
 }
-export type Entry=CustomLook&{day:string;worn:boolean;rating?:Rating}
+export type Entry=CustomLook&{tripId?:string;day:string;worn:boolean;rating?:Rating}
 export type Personal={calendar:Entry[];tastes:Partial<Record<Section,Aesthetic[]>>;favorites:string[]}
 export function dayKey(d=new Date()){
   return [String(d.getFullYear()),String(d.getMonth()+1).padStart(2,"0"),String(d.getDate()).padStart(2,"0")].join("-")

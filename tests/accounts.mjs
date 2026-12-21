@@ -7,10 +7,11 @@ import {pathToFileURL} from "node:url"
 import {build} from "esbuild"
 const a=crypto.randomUUID(),b=crypto.randomUUID()
 const site="https://drape.example"
-Object.assign(process.env,{SUPABASE_URL:"https://mock-project.supabase.co",SUPABASE_PUBLISHABLE_KEY:"sb_publishable_fixture",DRAPE_ALLOW_SIGNUP:"false",DRAPE_OWNER_ID:a})
+Object.assign(process.env,{SUPABASE_URL:"https://mock-project.supabase.co",SUPABASE_PUBLISHABLE_KEY:"sb_publishable_fixture"})
 const tmp=mkdtempSync(resolve("tests/test-"))
 const photos=new Map(),states=new Map(),access=new Map()
 const email=id=>id+"@example.test"
+let policy="closed",member="pending"
 const records=[a,b].map(id=>({id,email:email(id),email_confirmed_at:"2026-01-01T00:00:00Z",app_metadata:{},user_metadata:{},aud:"authenticated",role:"authenticated"}))
 function fresh(){
  const jar=new Map()
@@ -25,10 +26,12 @@ globalThis.fetch=async(input,init)=>{
  const url=new URL(request.url)
  assert.equal(url.host,"mock-project.supabase.co")
  const path=url.pathname
- if(path==="/auth/v1/token"){
+ if(path==="/rest/v1/rpc/drape_registration")return Response.json(policy)
+ if(path==="/auth/v1/signup"||path==="/auth/v1/resend"||path==="/auth/v1/recover")return Response.json({id:b})
+ if(path==="/auth/v1/token"||path==="/auth/v1/verify"){
    const body=await request.json()
    const user=records.find(r=>r.email===body.email)
-   if(!user||body.password!=="test-password")return Response.json({message:"invalid"},{status:400})
+   if(!user||(path.endsWith("verify")?body.token!=="404040":body.password!=="test-password"))return Response.json({message:"invalid"},{status:400})
    const token=crypto.randomUUID()
    access.set(token,user)
    return Response.json({access_token:token,refresh_token:crypto.randomUUID(),token_type:"bearer",expires_in:3600,expires_at:Math.floor(Date.now()/1000)+3600,user})
@@ -38,7 +41,22 @@ globalThis.fetch=async(input,init)=>{
  if(!user)return Response.json({message:"unauthorized"},{status:401})
  if(path==="/auth/v1/user")return Response.json(user)
  if(path==="/auth/v1/logout"){access.delete(token);return new Response(null,{status:204})}
+ if(path==="/rest/v1/rpc/drape_access")return Response.json(user.id===a?"owner":member)
+ if(path==="/rest/v1/rpc/drape_reserve_import")return Response.json(true)
+ if(path==="/rest/v1/rpc/drape_apply")return new Response(null,{status:204})
+ if(path==="/rest/v1/rpc/drape_panel"){
+   assert.equal(user.id,a)
+   return Response.json({members:[{id:b,email:email(b),status:member,version:1}],mode:policy})
+ }
+ if(path==="/rest/v1/rpc/drape_decide"){
+   assert.equal(user.id,a)
+   const decision=await request.json()
+   if(decision.person===b)member=decision.choice
+   else policy=decision.choice
+   return Response.json(true)
+ }
  if(path==="/rest/v1/drape_wardrobes"){
+   assert.ok(user.id===a||member==="approved")
    const old=states.get(user.id)
    if(request.method!=="POST")assert.equal(url.searchParams.get("owner"),"eq."+user.id)
    if(request.method==="GET")return Response.json(old?[old]:[])
@@ -63,17 +81,40 @@ globalThis.fetch=async(input,init)=>{
  throw Error("Unexpected fixture request "+path)
 }
 try{
- await build({entryPoints:{auth:"app/api/auth/route.ts",wardrobe:"app/api/wardrobe/route.ts"},bundle:true,outdir:tmp,platform:"node",
+ await build({entryPoints:{demo:"lib/demo-access.ts",admin:"app/api/admin/route.ts",photo:"app/api/import-photo/route.ts",auth:"app/api/auth/route.ts",wardrobe:"app/api/wardrobe/route.ts"},bundle:true,outdir:tmp,platform:"node",
    packages:"external",format:"esm",outExtension:{".js":".mjs"},plugins:[{name:"fixture",setup(plugin){
     plugin.onResolve({filter:/^next\/headers$/},()=>({path:"cookies",namespace:"fixtures"}))
     plugin.onLoad({filter:/.*/,namespace:"fixtures"},()=>({contents:"export const cookies=async()=>globalThis.testJar"}))
    }}]})
+ const demo=await import(pathToFileURL(tmp+"/demo.mjs"))
+ const tryDemo=async jar=>{globalThis.testJar=jar;return demo.canTryDemo()}
+ process.env.NODE_ENV="production"
+ delete process.env.DRAPE_DEMO_ACCESS
+ assert.equal(await tryDemo(first),false)
+ process.env.DRAPE_DEMO_ACCESS="public"
+ assert.equal(await tryDemo(first),true)
+ assert.equal(states.size,0)
+ process.env.DRAPE_DEMO_ACCESS="invalid"
+ assert.equal(await tryDemo(first),false)
+ process.env.DRAPE_DEMO_ACCESS="owner"
  const auth=await import(pathToFileURL(tmp+"/auth.mjs"))
- const api=await import(pathToFileURL(tmp+"/wardrobe.mjs"))
- const postHeaders={"x-drape":"auth",origin:site,host:new URL(site).host,"content-type":"application/json"}
- const login=async(jar,id,mode="login",headers=postHeaders)=>{
+ const importer=await import(pathToFileURL(tmp+"/photo.mjs"))
+ const importLink=(jar,address,origin=site)=>{
    globalThis.testJar=jar
-   return auth.POST(new Request(site+"/api/auth",{method:"POST",headers,body:JSON.stringify({mode,email:email(id),password:"test-password"})}))
+   return importer.POST(new Request(site+"/api/import-photo",{method:"POST",headers:{origin,host:new URL(site).host,"x-drape":"import-photo","content-type":"text/plain"},body:address}))
+ }
+ const api=await import(pathToFileURL(tmp+"/wardrobe.mjs"))
+ const panel=await import(pathToFileURL(tmp+"/admin.mjs"))
+ const list={op:"list",tab:"pending",term:"",page_no:0}
+ const approve={op:"member",person:b,expected:1,choice:"approved"}
+ const admin=async(jar,body,origin=site)=>{
+   globalThis.testJar=jar
+   return panel.POST(new Request(site+"/api/admin",{method:"POST",headers:{...postHeaders,"x-drape":"admin",origin},body:JSON.stringify(body)}))
+ }
+ const postHeaders={"x-drape":"auth",origin:site,host:new URL(site).host,"content-type":"application/json"}
+ const login=async(jar,id,mode="login",headers=postHeaders,token="404040")=>{
+   globalThis.testJar=jar
+   return auth.POST(new Request(site+"/api/auth",{method:"POST",headers,body:JSON.stringify({mode,token,email:email(id),password:"test-password"})}))
  }
  const get=async(jar,img="")=>{
    globalThis.testJar=jar
@@ -82,17 +123,31 @@ try{
    return res
  }
  const read=async jar=>{const res=await get(jar);assert.equal(res.status,200);return res.json()}
- async function write(jar,tag,action,photo){
+ async function write(jar,tag,action,photo,revision=states.get(a)?.revision??0){
    globalThis.testJar=jar
    const form=new FormData();form.set("data",JSON.stringify(action))
    if(photo)form.set("photo",new Blob([photo],{type:"image/webp"}),"shirt.webp")
-   return api.POST(new Request(site+"/api/wardrobe",{method:"POST",headers:{origin:site,host:new URL(site).host,"x-drape":"wardrobe","x-drape-account":tag},body:form}))
+   return api.POST(new Request(site+"/api/wardrobe",{method:"POST",headers:{origin:site,host:new URL(site).host,"x-drape":"wardrobe","x-drape-account":tag,"x-drape-revision":String(revision)},body:form}))
  }
+ assert.equal((await importLink(first,"invalid")).status,401)
  assert.equal((await get(first)).status,401)
  assert.equal((await login(first,a,"signup")).status,403)
- assert.equal((await login(other,b)).status,401)
+ assert.equal((await admin(other,list)).status,401)
+ assert.equal((await login(other,b)).status,200)
+ assert.equal(await tryDemo(other),false)
+ assert.equal((await get(other)).status,403)
+ assert.equal((await admin(other,approve)).status,403)
+ assert.equal((await login(other,b,"logout")).status,200)
  assert.equal((await login(first,a,"login",{...postHeaders,origin:"https://outside.example"})).status,403)
  assert.equal((await login(first,a)).status,200)
+ assert.equal(await tryDemo(first),true)
+ process.env.DRAPE_DEMO_ACCESS="public"
+ assert.equal((await get(fresh())).status,401)
+ assert.equal((await admin(fresh(),list)).status,401)
+ process.env.DRAPE_DEMO_ACCESS="owner"
+ assert.equal((await importLink(first,"invalid","https://different.example")).status,403)
+ assert.equal((await importLink(first,"x".repeat(8200))).status,400)
+ assert.equal((await importLink(first,"invalid")).status,422)
  const initial=await read(first)
  assert.equal(initial.wardrobe.guided,false)
  const tag=initial.account.tag
@@ -111,7 +166,30 @@ try{
  assert.deepEqual(Buffer.from(await (await get(phone,image)).arrayBuffer()),photo)
  assert.equal((await write(phone,tag,{op:"favorite",id:shirt.id,on:true})).status,200)
  assert.deepEqual((await read(first)).wardrobe.favorites,[shirt.id])
- process.env.DRAPE_ALLOW_SIGNUP="true"
+ assert.equal((await admin(first,list,"https://other.test")).status,403)
+ assert.equal((await admin(first,{...approve,choice:"owner"})).status,400)
+ assert.equal((await admin(first,{op:"mode",choice:"review",expected:1})).status,200)
+ assert.equal(policy,"review")
+ assert.equal((await login(other,b,"signup")).status,200)
+ assert.equal((await login(other,b,"resend")).status,200)
+ assert.equal((await login(other,b,"verify",postHeaders,"202020")).status,401)
+ assert.equal((await login(other,b,"verify")).status,200)
+ assert.equal((await get(other,image)).status,403)
+ assert.equal((await write(other,tag,{op:"tutorial"})).status,403)
+ assert.equal((await importLink(other,"invalid")).status,403)
+ assert.equal((await admin(other,list)).status,403)
+ const requests=await (await admin(first,list)).json()
+ assert.equal(requests.members[0].status,"pending")
+ assert.equal((await admin(first,approve)).status,200)
+ assert.equal(await tryDemo(other),false)
+ console.log("Demo visibility, owner access, public guest and private API checks passed.")
+ assert.equal((await read(other)).account.admin,false)
+ assert.equal((await admin(other,list)).status,403)
+ assert.equal((await write(first,tag,{op:"tutorial"},undefined,0)).status,412)
+ assert.equal((await admin(first,{...approve,choice:"suspended"})).status,200)
+ assert.equal((await get(other)).status,403)
+ assert.equal((await admin(first,approve)).status,200)
+ assert.equal((await login(other,b,"logout")).status,200)
  assert.equal((await login(other,b)).status,200)
  const outsider=await read(other)
  assert.deepEqual(outsider.wardrobe.pieces,[])
@@ -121,6 +199,17 @@ try{
  assert.equal((await login(phone,a,"logout")).status,200)
  assert.equal((await get(phone)).status,401)
  assert.equal((await get(first)).status,200)
+ assert.equal((await write(first,tag,{op:"availability",section:"Men",ids:[shirt.id],paused:true})).status,200)
+ assert.equal((await read(first)).wardrobe.pieces[0].unavailable,true)
+ assert.equal((await write(first,tag,{op:"availability",section:"Men",ids:[shirt.id],paused:false})).status,200)
+ const look={ids:[shirt.id,"khaki","white"],layout:{},title:"Casual",view:"Illustrated"}
+ const entry={...look,id:crypto.randomUUID(),section:"Men",worn:false,day:"2027-01-02"}
+ assert.equal((await write(first,tag,{op:"schedule",entry})).status,200)
+ const changes=[{entry,remove:[shirt.id]}]
+ for(const undo of [false,true]){
+   assert.equal((await write(first,tag,{op:"calendarRemove",changes,undo})).status,200)
+   assert.equal((await read(first)).wardrobe.calendar[0].ids.length,undo?3:2)
+ }
  assert.equal((await write(first,tag,{op:"delete",id:shirt.id})).status,200)
  assert.equal(photos.size,0)
  console.log("Login, private access, tutorial, second device, photos, favorites, account isolation and device logout passed.")

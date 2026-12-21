@@ -1,59 +1,67 @@
 import {z} from "zod"
-import {access,allowed,client,reply,sameSite} from "../../../lib/server"
+import {access,client,registration,reply,sameSite} from "../../../lib/server"
 
 const email=z.string().trim().email().max(254)
 const password=z.string().min(10).max(128)
+const token=z.string().trim().regex(/^\d{6,10}$/)
 const request=z.discriminatedUnion("mode",[
   z.object({mode:z.literal("login"),email,password:z.string().min(1).max(256)}),
   z.object({mode:z.literal("signup"),email,password}),
+  z.object({mode:z.literal("verify"),email,token}),
+  z.object({mode:z.literal("resend"),email}),
   z.object({mode:z.literal("forgot"),email}),
-  z.object({mode:z.literal("reset"),email,token:z.string().trim().regex(/^\d{6,10}$/),password}),
+  z.object({mode:z.literal("reset"),email,token,password}),
   z.object({mode:z.literal("logout")})
 ])
 export async function POST(req:Request){
   if(!sameSite(req,"auth")||!req.headers.get("content-type")?.startsWith("application/json"))return reply({message:"Reopen Drape and try again."},403)
   if(Number(req.headers.get("content-length"))>4096)return reply({message:"Check your details."},413)
   const input=request.safeParse(await req.json().catch(()=>null))
-  if(!input.success)return reply({message:"Check your email, password or recovery code."},400)
+  if(!input.success)return reply({message:"Check your email, password or code."},400)
   const a=input.data
-  const cfg=access()
-  if(!cfg.ready)return reply({message:"Finish the server setup before signing in."},503)
-  if(a.mode==="signup"&&!cfg.signup)return reply({message:"Registration is closed."},403)
+  if(!access().ready)return reply({message:"Account services are not connected yet."},503)
+  const slow=()=>reply({message:"Too many attempts. Please wait a minute before trying again."},429)
   try{
-    const auth=(await client()).auth
+    const db=await client(),auth=db.auth
     if(a.mode==="logout"){
       const {error}=await auth.signOut({scope:"local"})
       return error?reply({message:"Couldn’t sign out. Try again."},502):reply({ok:true})
     }
     if(a.mode==="forgot"){
       const {error}=await auth.resetPasswordForEmail(a.email)
-      if(error?.status===429)return reply({message:"Please wait before requesting another code."},429)
+      if(error?.status===429)return slow()
       return reply({checkEmail:true})
     }
-    if(a.mode==="reset"){
-      const {data,error}=await auth.verifyOtp({email:a.email,token:a.token,type:"recovery"})
-      if(error||!data.user||!allowed(data.user.id)){
-        if(data.session)await auth.signOut({scope:"local"})
-        return reply({message:"Check the code or request a new one."},400)
+    if(a.mode==="signup"||a.mode==="resend"){
+      const policy=await registration()
+      if(policy!=="review"&&policy!=="open")return reply({message:"Registration is currently closed."},403)
+      const result=a.mode==="signup"?await auth.signUp({email:a.email,password:a.password}):
+        await auth.resend({type:"signup",email:a.email})
+      if(result.error?.status===429)return slow()
+      if(result.error&&result.error.code!=="user_already_exists"&&result.error.code!=="email_exists")
+        return reply({message:"Couldn’t send a code. Check your details or try signing in."},400)
+      if("session" in result.data && result.data.session){
+        await auth.signOut({scope:"local"})
+        return reply({message:"Email confirmation must be enabled by the site owner."},503)
       }
+      return reply({checkEmail:true})
+    }
+    const {data,error}=a.mode==="login"?await auth.signInWithPassword({email:a.email,password:a.password}):
+      await auth.verifyOtp({email:a.email,token:a.token,type:a.mode==="reset"?"recovery":"email"})
+    if(error?.status===429)return slow()
+    if(error||!data.user?.email_confirmed_at||!data.session){
+      if(data.session)await auth.signOut({scope:"local"})
+      return reply({message:a.mode==="login"?"Check your email and password, or finish email verification.":"Check the code or request a new one."},401)
+    }
+    if(a.mode==="reset"){
       const updated=await auth.updateUser({password:a.password})
       if(updated.error){
         await auth.signOut({scope:"local"})
         return reply({message:"Couldn’t update that password. Request a new code and try a different password."},400)
       }
-      return reply({ok:true})
     }
-    const credentials={email:a.email,password:a.password}
-    const {data,error}=a.mode==="login"?await auth.signInWithPassword(credentials):await auth.signUp(credentials)
-    if(error?.status===429)return reply({message:"Too many attempts. Please wait and try again."},429)
-    if(a.mode==="signup"){
-      if(error)return reply({message:"Couldn’t create an account. Check your details or try signing in."},400)
-      if(!data.session)return reply({checkEmail:true})
-    }
-    if(error||!data.user?.email_confirmed_at||!allowed(data.user.id)){
-      if(data.session)await auth.signOut({scope:"local"})
-      return reply({message:"Check your email and password or ask the owner for access."},401)
-    }
+    const applied=await db.rpc("drape_apply")
+    if(applied.error)throw Error()
     return reply({ok:true})
   }catch{return reply({message:"Can’t reach the login service. Try again."},503)}
 }

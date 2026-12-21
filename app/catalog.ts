@@ -116,5 +116,6 @@ export function validOutfit(items:Piece[]) {
   return items.slice(dress?1:2).every(p=>["Shoes","Layers","Accessories"].includes(p.group))
 }
 export const keyOf = (look:Saved)=>look.ids.join("~")
-export const typeScore = (p:Piece,o:Occasion) => Number(kinds[p.group][p.kind][occasions.indexOf(o)])
+export const shirtKind=(k:string)=>["Oxford shirt","Camp shirt","Batik shirt","Dress shirt","Blouse","Overshirt"].includes(k)
+export const typeScore = (p:Piece,o:Occasion) => Number((p.group==="Layers"&&shirtKind(p.kind)?"54340450":kinds[p.group][p.kind])[occasions.indexOf(o)])
 export function picture(p:Piece) {return p.sample?p.photo:p.photo?"/api/wardrobe?image="+encodeURIComponent(p.photo):undefined}

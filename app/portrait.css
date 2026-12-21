@@ -1,0 +1,63 @@
+.avatar-options .avatar-tabs button{padding:0 10px;flex:1 0 auto;font-size:.92rem}
+.make-avatar{padding:21px 3px 0 0}
+.make-avatar h3,.photo-create-link{font-weight:700;letter-spacing:-.035em;color:var(--ink);font-size:1.15rem}
+.from-heading,.sample-face,.pick-source,.scanning,.scan-feedback,.shape-tools,.photo-privacy,.photo-create-link{display:flex;align-items:center;gap:9px}
+.from-heading,.shape-tools{justify-content:space-between;flex-wrap:wrap}
+.make-avatar .hint{margin:6px 0 15px;font-size:1rem;line-height:1.46;color:#555b6c}
+.make-avatar .text{color:#354ecf;font-size:.91rem}
+.sample-face{background:var(--soft);border-radius:22px;padding:4px 13px 4px 5px}
+.sample-face img{object-fit:cover;object-position:50% 0;border-radius:50%;height:29px;width:29px;scale:1}
+.source-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-bottom:13px}
+.photo-slot{position:relative;display:grid;min-width:0}
+.pick-source{position:relative;min-height:94px;gap:14px;border:1.5px dashed #abb6e7;border-radius:18px;background:#f7f9ff;text-align:left;padding:13px 15px;color:#263556}
+.pick-source.selected{border:1.5px solid #9ba9f2;background:#f3f5ff}
+.pick-source:hover,.photo-create-link:hover{border-color:var(--blue);background:var(--soft)}
+.source-art{display:grid;place-items:center;flex:none;width:52px;height:64px;border-radius:12px;background:#e6ebff;color:#4059dd;overflow:hidden}
+.source-art img{width:100%;height:100%;object-fit:cover}
+.pick-source small{display:block;font-size:.89rem;color:#5c6580;letter-spacing:-.01em;margin-top:3px}
+.pick-source>svg{margin-left:auto;color:var(--blue)}
+.photo-slot .remove-source{background:#fff;border:1px solid var(--line);height:30px;width:30px;position:absolute;top:7px;right:7px}
+.make-avatar .scan-action{width:100%;margin:1px 0 5px;min-height:43px}
+.scanning,.scan-feedback{padding:12px 13px;background:var(--soft);color:#2944c7;border-radius:14px;line-height:1.4;font-size:.92rem}
+.scanning button{margin-left:auto}
+.scanning svg,.scan-feedback svg,.photo-privacy svg{flex:none}
+.scan-feedback{background:#e6f6f2;color:#196451}
+.make-avatar .undo-scan{margin:10px 0}
+.face-tools{margin:17px 0}
+.face-tools .tracks{margin-top:12px}
+.shape-tools{margin-top:16px}
+.photo-privacy{align-items:flex-start;color:#555b70;font-size:.89rem;line-height:1.45;margin:16px 0 0}
+.photo-privacy svg{margin-top:2px}
+.avatar-options .avatar-save{position:sticky;z-index:2;bottom:0;background:#fff;padding:12px 2px 4px;margin-top:18px}
+.avatar-save .btn{height:43px}
+.portrait-zoom{position:absolute;right:4%;bottom:7%;background:#ffffffec;box-shadow:0 2px 8px #41569b14;min-height:34px;font-weight:650;color:#354669;border-radius:20px;font-size:.86rem;padding:6px 14px}
+.portrait-zoom[aria-pressed=true]{background:var(--blue);color:white}
+.studio:has(.close-up):after,.turned.close-up .turn-area:before{display:none}
+.turned.close-up .turn-body{mask-image:linear-gradient(black 84%,transparent 100%)}
+.turned.close-up .turn-area{overflow:hidden;border-radius:21px;mask-image:linear-gradient(black 90%,transparent 100%)}
+.photo-create-link{width:100%;font-size:1rem;letter-spacing:-.02em;color:#304bdd;justify-content:center;border:1px solid #d3dcff;border-radius:15px;padding:14px;margin:0 0 16px}
+@media(max-width:1030px){
+ .avatar-options .avatar-tabs button{padding:0 7px;font-size:.86rem}
+ .pick-source{padding:11px;gap:9px;font-size:.94rem}
+ .source-art{width:42px;height:55px}
+ .pick-source>svg{display:none}
+}
+@media(max-width:790px){
+ .make-avatar{padding:14px 0 0}
+ .avatar-options .avatar-tabs{display:grid;grid-template-columns:max-content auto 1fr 1fr}
+ .avatar-options .avatar-tabs button{padding:0 6px;font-size:.82rem}
+ .make-avatar .hint{font-size:.94rem}
+ .source-pair{gap:8px}
+ .source-art{width:40px;height:48px}
+ .pick-source{font-size:.92rem;gap:7px;padding:11px 8px;min-height:80px}
+ .pick-source small{font-size:.8rem}
+ .photo-slot .remove-source{width:27px;height:27px;top:-6px;right:-3px}
+ .avatar-options .avatar-save{padding-bottom:9px;position:relative}
+ .portrait-zoom{font-size:.8rem;padding:5px 11px;bottom:5%}
+ .make-avatar .sample-face{font-size:.83rem}
+ .make-avatar h3{font-size:1.04rem}
+}
+@media(max-width:365px){
+ .avatar-options .avatar-tabs button{font-size:.79rem;padding:0 4px}
+ .pick-source{flex-direction:column;text-align:center}
+}

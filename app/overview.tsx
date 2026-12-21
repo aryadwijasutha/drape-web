@@ -1,7 +1,7 @@
 "use client"
 import {useRef,useState,useMemo} from "react"
 import {Insights} from "./insights"
-import type {Personal} from "./personal"
+import {type Personal,type Entry,dayKey} from "./personal"
 import {Sun,Luggage,SlidersHorizontal,CalendarDays,ShoppingBag,Check, Layers, Palette, Plus, Shirt, X} from "lucide-react"
 import {type Piece,type Section,sectionOf,samples,women,palette} from "./catalog"
 import {ItemTile,PieceImage,Rays} from "./ui"
@@ -10,13 +10,14 @@ import {sizeLabel,brandKey} from "./sizing"
 
 type Filter={label:string;match:(p:Piece)=>boolean}
 const tints=["#435ce8","#87a3fa","#ec967c","#4f9e90","#9a81d8","#ebba57"]
-export function Overview({today,trip,section,pieces,choose,add,data,profile,plan,shop}:{today:()=>void;trip:()=>void;data:Personal;profile:()=>void;plan:()=>void;shop:()=>void;section:Section;pieces:Piece[];choose:(p:Piece)=>void;add:()=>void}){
+export function Overview({busy,mark,today,trip,section,pieces,choose,add,data,profile,plan,shop}:{busy:boolean;mark:(e:Entry)=>void;today:()=>void;trip:()=>void;data:Personal;profile:()=>void;plan:()=>void;shop:()=>void;section:Section;pieces:Piece[];choose:(p:Piece)=>void;add:()=>void}){
   const [demo,sample]=useState(false)
   const [both,combine]=useState(false)
   const [filter,select]=useState<Filter>()
   const results=useRef<HTMLElement>(null)
   const scope=both?"Both":section
   const {items,count,ready,paused,categories,shades}=useMemo(()=>inventory(demo?[...samples,...women]:pieces,scope,demo),[demo,pieces,scope])
+  const scheduled=data.calendar.filter(e=>e.day===dayKey()&&e.section===section)
   const men=pieces.filter(p=>sectionOf(p)==="Men").length
   const list=filter?items.filter(filter.match):items
   const [more,expand]=useState(false)
@@ -73,6 +74,20 @@ export function Overview({today,trip,section,pieces,choose,add,data,profile,plan
       <button onClick={plan}><CalendarDays size={17}/>Outfit calendar</button>
       <button onClick={shop}><ShoppingBag size={17}/>Shopping assistant</button>
     </div>
+    {scheduled.length>0&&<section className="today-plans">
+      <div className="section-title"><h2>Today’s outfits <span>{scheduled.length}</span></h2><button className="text" onClick={plan}>View day</button></div>
+      {scheduled.slice(0,3).map(e=><div key={e.id} className="today-plan">
+        <button className="today-outfit" onClick={plan}>
+          <span className="day-thumbs">{e.ids.slice(0,3).map(id=>{
+            const p=pieces.find(i=>i.id===id)??samples.find(i=>i.id===id)??women.find(i=>i.id===id)
+            return p?<span key={id}><PieceImage p={p}/></span>:null
+          })}</span>
+          <b>{e.title}</b>
+        </button>
+        {e.worn?<span className="entry-tag worn-tag">Worn</span>:<button className="text" disabled={busy} onClick={()=>mark(e)}><Check size={16}/>Mark worn</button>}
+      </div>)}
+      {scheduled.length>3&&<button className="text" onClick={plan}>View all {scheduled.length} outfits</button>}
+    </section>}
     <div className="summary-scope">
       <h2>{both?"Both sections":section+"’s wardrobe"}{demo?" · Samples":""}</h2>
       <button className="text" aria-pressed={both} onClick={()=>{combine(!both);select(undefined);expand(false)}}><span>{both&&<Check size={13}/>}</span>Combine sections</button>

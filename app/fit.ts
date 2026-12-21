@@ -1,4 +1,4 @@
-import type {Piece} from "./catalog"
+import {shirtKind,type Piece} from "./catalog"
 import type {Shape,Styling} from "./closet"
 
 export type Box=[number,number,number,number]
@@ -34,28 +34,36 @@ export function clothing(p:Piece,s:Shape,all:Piece[]){
   const front=p.group==="Tops"&&opts.tuck==="front"
   const rolled=opts.rolled&&p.group==="Tops"
   const {closure,zip}=opts
-  const clasp=closure==="half"?219:zip?133:179
+  const clasp=closure==="half"?219:zip?133:layer&&shirtKind(k)?142:179
   // Use observed garment and body circumferences together. Bound the
   // visual change to keep seams connected. Letter labels alone have no scale.
-  const ref=bottom?"waistCm":"chestCm"
-  const body=s.body?.[ref],cloth=p.garment?.[ref]
-  const fullness=cloth&&body?Math.max(1,Math.min(19,(cloth-body)*.58+(bottom?2:0))):ease(p)
-  const underLayer=layer&&opts.top?ease(opts.top):0
-  const pad=fullness+(layer?Math.max(8,underLayer+2)+(s.styling.layerFit==="relaxed"?9:0):0)
+  function allowance(item:Piece){
+    const lower=item.group==="Bottoms",ref=lower?"waistCm":"chestCm"
+    const body=s.body?.[ref],cloth=item.garment?.[ref]
+    return cloth&&body?Math.max(1,Math.min(19,(cloth-body)*.58+(lower?2:0))):ease(item)
+  }
+  const fullness=allowance(p)
+  const underLayer=layer&&opts.top?allowance(opts.top):0
+  const pad=fullness+(layer?Math.max(shirtKind(k)?4:8,underLayer+2)+(s.styling.layerFit==="relaxed"?9:0):0)
   const scaled=(value:number|undefined,expected:number,limit:number)=>value&&s.body?Math.max(-limit,Math.min(limit,(value/s.body.heightCm-expected)*550)):0
   const legRoll=!short&&pants&&!["Joggers","Leggings"].includes(k)?s.styling.cuffs==="double"?2:s.styling.cuffs==="single"?1:0:0
   const openingButtons=collar&&!suit&&!layer&&!all.some(p=>p.kind==="Tie")?s.styling.buttons??"one":"closed"
   const neckline=openingButtons==="closed"?132:openingButtons==="two"?177:151
   const shoulder=s.shoulder,arm=s.wrist
-  const waist=s.waist+pad
-  const hip=s.hip+pad
+  // Carry the waistband allowance through the side seams of the outer piece.
+  // Sleeve width, chest ease and length still follow the top's own dimensions.
+  const underneath=!bottom&&!one&&!tuck&&k!=="Crop top"?all.find(q=>q.group==="Bottoms"):undefined
+  const belt=underneath&&all.some(q=>q.kind==="Belt")?4:0
+  const over=underneath?allowance(underneath)+(layer?4:2):0
+  const waist=s.waist+Math.max(pad,over+belt)
+  const hip=s.hip+Math.max(pad,over+(underneath?2:0))
   const under=Math.max(s.chest+pad,waist-4)
   const legEnd=short?(k==="Athletic shorts"?391:407):(all.some(p=>p.kind==="Boots")?564:599+Math.min(5,scaled(p.garment?.inseamCm,.45,28)))-legRoll*15
   const hem=pants?legEnd:skirt?(k==="Mini skirt"?407:["Maxi skirt","Maxi dress","Abaya","Evening dress"].includes(k)?592:k==="Sundress"?489:518):
     k==="Crop top"?231:tuck?260:k==="Tunic"?345:k==="Coat"?413:layer?321+scaled(p.garment?.lengthCm,.41,18):293+pad*1.15+scaled(p.garment?.lengthCm,.405,20)
   const hemSide=tuck?waist:k==="Crop top"?waist+1:Math.max(hip+1,waist+1)
   const outer=k==="Pencil skirt"?hip:k==="Satin skirt"?hip+18:k==="Mini skirt"?hip+12:hip+42
-  const baseSleeve=sleeves(k,layer)
+  const baseSleeve=layer&&shirtKind(k)?(["Camp shirt","Batik shirt"].includes(k)?194:314):sleeves(k,layer)
   const cuff=rolled?218:(!layer&&opts.layer&&baseSleeve>250)?288:baseSleeve+(baseSleeve===194?pad:0)+(baseSleeve===314?scaled(p.garment?.sleeveCm,.345,12):0)
   const long=cuff>250
   const armEnd=long?arm:rolled?Math.round((arm+shoulder)/2)+2:cuff>220?arm-4:shoulder+10
@@ -81,7 +89,7 @@ export function clothing(p:Piece,s:Shape,all:Piece[]){
     return rev?`Q${c} 229 ${b} 187 C${c2} 181 ${c1} 150 ${a} ${cuff?135:124}`:
       `C${c1} 150 ${c2} 181 ${b} 187 Q${c} 229 ${c} 257`
   }
-  const wide=k==="Wide-leg trousers",tight=k==="Leggings",jog=k==="Joggers"
+  const wide=k==="Wide-leg trousers"||k==="Jeans"&&/\bwide[ -]leg\b/i.test(p.name),tight=k==="Leggings",jog=k==="Joggers"
   const outside=short?hip+3:wide?69+pad*.4:tight?43:jog?45:48+pad*.75
   const inner=short?4:wide?3:tight?14:jog?14:Math.max(4,11-pad*.54)
   const knee=wide?outside:Math.max(46+(tight?0:pad)+s.thigh*.45,outside)
@@ -102,8 +110,10 @@ export function clothing(p:Piece,s:Shape,all:Piece[]){
   }else if(one)panels.push({region:"dress",d:head+trunk(1,false)+" "+below+" "+trunk(-1,true)+"Z"})
   else {
     const finish=front?`C${hemSide*.46} ${hem+6} 34 251 0 259 C-29 263 -${hemSide*.48} ${hem+6} -${hemSide} ${hem}`:`Q0 ${hem+7} -${hemSide} ${hem}`
+    // Round the hips along the trouser seam, without changing the tuck opening.
+    const side=(sign:number)=>underneath?`Q${sign*hemSide} ${257+(hem-257)*.4}`:"L"
     const d=k==="Crop top"?head+`Q${under} 181 ${hemSide} ${hem} ${finish} Q-${under} 181 -${shoulderPoint} 135Z`:
-     head+trunk(1,false)+` L${hemSide} ${hem} ${finish} L-${waist} 257 `+trunk(-1,true)+"Z"
+     head+trunk(1,false)+` ${side(1)} ${hemSide} ${hem} ${finish} ${side(-1)} -${waist} 257 `+trunk(-1,true)+"Z"
     panels.push({region:"torso",d})
   }
   const top=bottom?255:116,end=Math.max(hem+7,bottom?0:cuff+5)

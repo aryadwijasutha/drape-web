@@ -107,6 +107,28 @@ export function stretch(source:Surface,target:Raster,region:Panel["region"],mirr
   return target
 }
 
+// Estimate unphotographed cloth from the cutout, ignoring transparent edges,
+// deep folds and small highlights. Never mirror a front logo onto the back.
+export function clothTone({im:{data,width,height},start,end}:Surface){
+  const bins=[new Uint32Array(256),new Uint32Array(256),new Uint32Array(256)]
+  const step=Math.max(1,Math.floor(Math.max(width,height)/110))
+  let count=0
+  for(let y=start;y<=end;y+=step)for(let x=0;x<width;x+=step){
+    const i=4*(y*width+x)
+    if(data[i+3]<210)continue
+    for(let c=0;c<3;c++)bins[c][data[i+c]]++
+    count++
+  }
+  if(!count)return
+  return "#"+bins.map(hist=>{
+    let sum=0
+    for(let value=0;value<256;value++){
+      sum+=hist[value]
+      if(sum*2>=count)return value.toString(16).padStart(2,"0")
+    }
+  }).join("")
+}
+
 export function shoeProfile(surface:Surface){
   const {im:{width:w,data},rows,start,end}=surface
   const height=end-start+1

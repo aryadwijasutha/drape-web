@@ -45,8 +45,8 @@ export function toCanvas(source:Raster,alpha:Uint8ClampedArray,crop=true){
   out.putImageData(im,-box.x,-box.y)
   return out
 }
-export async function maskedPhoto(source:ImageData,alpha:Uint8ClampedArray){
-  if(!usable(alpha,source.width,source.height))return
+export async function maskedPhoto(source:ImageData,alpha:Uint8ClampedArray,manual=false){
+  if(!usable(alpha,source.width,source.height,manual))return
   const ctx=toCanvas(source,alpha)
   if(ctx)return make(ctx)
 }

@@ -1,0 +1,60 @@
+.admin-view{max-width:1100px}
+.admin-view main{padding:43px 0 95px}
+.admin-view h1{font-size:clamp(2.25rem,4vw,3rem)}
+.admin-view h2,.confirm-access h2{font-size:1.48rem}
+.admin-view p,.confirm-access p{line-height:1.5;color:#595d6c;overflow-wrap:anywhere}
+.admin-title p,.policy p{margin-top:7px}
+.admin-title,.queue-tools,.queue-head,.policy,.person-row,.page-buttons,.confirm-access>div,.person-row>div:last-child,.owner-hint{display:flex;align-items:center;justify-content:space-between;gap:15px}
+.policy{padding:25px 28px;border-radius:22px;background:#eff2ff;margin:31px 0 47px}
+.policy-buttons,.queue-tabs,.queue-tools form{display:flex;align-items:center;gap:4px}
+.policy-buttons{padding:5px;border-radius:15px;background:#fff}
+.policy-buttons button,.queue-tabs button{height:41px;padding:0 15px;border-radius:11px;color:#494f64;font-weight:700;letter-spacing:-.02em;font-size:.94rem;white-space:nowrap}
+.policy-buttons button[aria-pressed=true],.queue-tabs button[aria-pressed=true]{background:#222431;color:#fff}
+.queue-tools{margin:21px 0 15px;flex-wrap:wrap}
+.queue-tabs{flex-wrap:wrap}
+.queue-tabs button{padding:0 11px}
+.queue-tabs button span{margin-left:4px}
+.queue-tools form,.manual-link{border:1px solid #dddfe9;border-radius:13px;padding:0 8px}
+.manual-link{width:100%;height:46px;margin-top:16px}
+.queue-tools input{height:42px;width:170px;padding:0 7px}
+.queue-tools form button{padding:7px}
+.people,.activity{border:1px solid var(--line);border-radius:18px;padding:0 23px}
+.person-row{padding:19px 0}
+.person-row+article{border-top:1px solid var(--line)}
+.person-row>div:first-child{flex:1;min-width:0;overflow-wrap:anywhere}
+.person-row>div:last-child{min-width:243px;justify-content:end;gap:9px}
+.person-row p,.owner-hint,.activity p{font-size:.93rem}
+.person-row p{margin-top:4px}
+.person-row>span{padding:5px 11px;border-radius:10px;font-size:.9rem;font-weight:bold;background:#f0f1f5}
+.person-row span.tag-approved{color:#136644;background:#ddf6e7}
+.person-row span.tag-pending{color:#81500e;background:#fff2cb}
+.person-row span.tag-suspended{color:#962e1c;background:#ffe9e4}
+.person-row .btn{min-height:41px;padding-inline:16px}
+.owner-hint{justify-content:start;margin:17px 0 30px;gap:8px}
+.page-buttons{margin-top:18px}
+.activity{padding-block:18px}
+.activity summary{cursor:pointer;font-weight:700}
+.activity p{margin-top:11px}
+.admin-empty{text-align:center;padding:60px 5%;display:grid;justify-items:center;gap:12px}
+.admin-empty>svg{color:var(--blue)}
+.admin-view .panel-note,.admin-view .panel-error{border-radius:12px;margin-top:18px;padding:13px;background:#e8f7ee;color:#155733}
+.admin-view .panel-error{background:#ffede4;color:#962e1c}
+dialog.confirm-access{box-sizing:border-box;margin:auto;width:min(450px,92%);border:0;border-radius:24px;padding:25px;max-height:90svh}
+dialog.confirm-access::backdrop{background:#0d102860}
+.confirm-access p{margin:15px 0 22px}
+.confirm-access>div{justify-content:flex-end;flex-wrap:wrap;gap:9px}
+@media(max-width:875px){
+ .policy{align-items:start;flex-direction:column}
+ .admin-title{flex-wrap:wrap}
+ .person-row{flex-wrap:wrap;gap:10px}
+ .person-row>div:last-child{width:100%;min-width:0}
+ .admin-view main{padding-top:22px}
+}
+@media(max-width:560px){
+ .policy{padding:18px 13px;margin:20px 0 30px}
+ .policy-buttons{width:100%;flex-wrap:wrap;gap:2px}
+ .policy-buttons button{padding-inline:7px;flex:auto;font-size:.88rem}
+ .people{padding:0 13px}.queue-tools form{width:100%}.queue-tools input{flex:auto}
+ .queue-tabs button{font-size:.9rem;padding-inline:9px}.person-row>div:first-child{min-width:150px}
+ .confirm-access .btn{padding-inline:13px}
+}

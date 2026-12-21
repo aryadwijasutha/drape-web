@@ -1,9 +1,9 @@
 "use client"
 import {useMemo,useState,type PointerEvent,useEffect} from "react"
-import {X,Heart,Undo2,Sun,CloudRain,CloudSun,Snowflake,Star,CalendarPlus,ChevronDown,Luggage} from "lucide-react"
+import {X,Heart,Undo2,Sun,CloudRain,CloudSun,Snowflake,Star} from "lucide-react"
 import {type Piece,type Section,type Focus,type Saved,all,occasions} from "./catalog"
 import {type Preferences,type Climate,climates,dayKey,prettyDay,type Entry,type Rating} from "./personal"
-import {type ClosetData,learn,signature,pack,tripDate} from "./advisor"
+import {type ClosetData,learn,signature} from "./advisor"
 import {type Look} from "./style"
 import {resolve,fresh,type Draft,type Profile} from "./closet"
 import {Modal,Flatlay,PieceImage} from "./ui"
@@ -78,60 +78,14 @@ export function TasteDeck({options,stock,data,section,busy,commit}:{options:Look
     </div>
   </section>
 }
-export type TripSetup={goals:Focus[];packed:string[];day:string;name:string}
-export function Trip({stock,section,prefs,saved,commit,busy,open,calendar,climate,setClimate,cache,cacheKey}:{cache:Record<string,TripSetup>;cacheKey:string;stock:Piece[];section:Section;prefs:Preferences;saved:Saved[];commit:Commit;busy:boolean;open:(d:Draft)=>void;calendar:(date:string)=>void;climate:Climate;setClimate:(v:Climate)=>void}){
-  const [goals,change]=useState<Focus[]>(()=>cache[cacheKey]?.goals??Array(7).fill(all))
-  const [day,setDay]=useState(()=>cache[cacheKey]?.day??dayKey())
-  const [packed,tick]=useState<string[]>(()=>cache[cacheKey]?.packed??[])
-  const [name,title]=useState(()=>cache[cacheKey]?.name??"")
-  useEffect(()=>{cache[cacheKey]={name,day,packed,goals}},[cache,cacheKey,goals,packed,day,name])
-  const trip=useMemo(()=>pack(stock,goals,prefs,saved),[stock,goals,prefs,saved])
-  const count=trip.pieces.filter(p=>packed.includes(p.id)).length
-  async function submit(){
-    if(!day||!trip.days.length)return
-    const entries=trip.days.map((look,i)=>({...fresh(look.pieces),section,day:tripDate(day,i),id:crypto.randomUUID(),worn:false,title:((name.trim()||"Trip")+" · Day "+(i+1)+" · "+look.title).slice(0,60)}))
-    if(await commit({op:"trip",entries}))calendar(day)
-  }
-  function select(value:Focus|"Mixed",update:(goal:Focus)=>void,label:string){
-    return <span className="select"><select aria-label={label} value={value} onChange={e=>update(e.target.value as Focus)}>{value==="Mixed"&&<option disabled>Mixed</option>}{[all,...occasions].map(g=><option key={g}>{g}</option>)}</select><ChevronDown size={16}/></span>
-  }
-  return <div className="trip">
-    <div className="trip-setup">
-      <label className="field">Trip name<input maxLength={30} placeholder="Weekend away" value={name} onChange={e=>title(e.target.value)}/></label>
-      <label className="field">Departure<input type="date" min="1900-01-01" max="9999-12-17" value={day} onChange={e=>setDay(e.target.value)}/></label>
-      <label className="field">Duration<span className="select"><select value={goals.length} onChange={e=>change(Array.from({length:Number(e.target.value)},(_,i)=>goals[i]??goals[0]))}>{Array.from({length:14},(_,i)=><option key={i} value={i+1}>{i+1} {i?"days":"day"}</option>)}</select><ChevronDown size={16}/></span></label>
-      <label className="field">Set all days{select(goals.every(g=>g===goals[0])?goals[0]:"Mixed",g=>change(goals.map(()=>g)),"Trip occasion")}</label>
-    </div>
-    <ClimatePicker value={climate} change={setClimate}/>
-    <details className="shop-list"><summary>Change the occasion by day</summary>
-      <div className="trip-goals">{goals.map((g,i)=><label key={i} className="field">Day {i+1}{select(g,v=>change(goals.map((a,j)=>i===j?v:a)),"Day "+(i+1)+" occasion")}</label>)}</div>
-    </details>
-    {!trip.days.length?<p className="insight-empty">No suitable outfits for {trip.missing.join(", ")}. Adjust the occasions or wardrobe above.</p>:<>
-      <div className="trip-head"><div><h2>{goals.length} {goals.length===1?"day":"days"} · {trip.pieces.length} pieces</h2>
-        <p className="hint">Optimized for variety with a small bag. {trip.repeats?trip.repeats+" repeat looks. ":""}Plan to rewear or wash reused pieces. Checklist stays in this tab.{trip.pieces.some(p=>p.sample)?" Includes samples.":""}</p></div>
-        <button disabled={busy||!day||day<"1900-01-01"||day>"9999-12-17"} className="btn primary" onClick={submit}><CalendarPlus size={18}/>Plan in calendar</button></div>
-      <div className="trip-grid">
-        <div>{trip.days.map((look,i)=><button className="trip-day" key={i} onClick={()=>open({...fresh(look.pieces),title:look.title})}>
-          <span><b>Day {i+1}</b><small>{day&&prettyDay(tripDate(day,i))}</small></span>
-          <div className="day-thumbs">{look.pieces.map(p=><span key={p.id}><PieceImage p={p}/></span>)}</div>
-          <span><b>{look.title}</b><small>{look.occasion} · {look.score}%</small></span>
-        </button>)}</div>
-        <aside><h3><Luggage size={20}/>Packing list · {count}/{trip.pieces.length}</h3>
-          {trip.pieces.map(p=><label key={p.id} className="check"><input type="checkbox" checked={packed.includes(p.id)} onChange={e=>tick(e.target.checked?[...packed,p.id]:packed.filter(id=>id!==p.id))}/>
-            <span className="tiny"><PieceImage p={p}/></span>{p.name}<small>{trip.days.filter(l=>l.ids.includes(p.id)).length}×</small></label>)}
-        </aside>
-      </div>
-    </>}
-  </div>
-}
 export function Comparison({list,close,remove,profile,stock,section,open,plan,photo}:{list:Draft[];close:()=>void;remove:(i:number)=>void;profile:Profile;stock:Piece[];section:Section;open:(d:Draft)=>void;plan:(d:Draft)=>void;photo?:Draft}){
   const [onPhoto,show]=useState(false)
   return <Modal wide title="Compare outfits" close={close}><div className="inset comparison">
     <h2>Compare outfits · {list.length}/4</h2>
-    <p className="muted">Add looks from Mix &amp; Match, Saved or the dressing room. These previews stay in this tab.</p>
+    <p className="muted">Choose up to four looks to compare. These previews stay in this tab.</p>
     {photo?.photo&&<div className="segments">{["Avatar","My photo"].map((v,i)=><button key={i} aria-pressed={onPhoto===!!i} onClick={()=>show(!!i)}>{v}</button>)}</div>}
     <div className="comparison-grid" style={{gridTemplateColumns:"repeat("+Math.max(2,list.length)+",minmax(0,1fr))"}}>{list.map((d,i)=>{
-      const pieces=resolve(d.ids,stock)
+      const pieces=resolve(d.ids,stock,d.styling)
       return <div key={i}><div className="compare-figure"><Figure profile={profile} section={section} items={pieces} mode={d.view} layout={d.layout} styling={d.styling} photo={onPhoto?photo?.photo:undefined} photoPos={photo?.photoPos}/>
         <button className="icon" aria-label={"Remove look "+(i+1)} onClick={()=>remove(i)}><X size={16}/></button></div>
         <h3>{d.title||"Look "+(i+1)}</h3><p className="hint">{pieces.map(p=>p.name).join(" · ")}</p>

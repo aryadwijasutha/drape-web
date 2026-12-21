@@ -1,0 +1,158 @@
+/* Calendar controls */
+.planner-tools,.entry-head,.entry-buttons,.trip-badge,.agenda-filters,.agenda-date,.batch-guidance,.scoped-trip,.selection-dock,.closet-filter,.closet-batch,.today-plan,.today-outfit,.removal-feedback{
+  display:flex;align-items:center;gap:12px
+}
+.planner-tools,.agenda-filters,.agenda-date,.batch-guidance,.scoped-trip,.closet-filter,.closet-batch,.today-plan{justify-content:space-between;flex-wrap:wrap}
+.planner .heading{margin-bottom:22px}
+.planner-tools{margin-bottom:18px}
+.planner-tools .segments{background:var(--wash)}
+.planner-tools .segments button{height:36px;padding:0 18px}
+.planner-tools .segments button[aria-pressed=true],.select-plans,.agenda-date .text,.scoped-trip .text,.batch-guidance .text,.select-entry,.today-plans .text,.closet-filter .text,.closet-batch .text{color:var(--blue)}
+.planner-tools .select-plans{padding-inline:17px;min-height:41px}
+.planner .month-days button{font-size:.92rem}
+.day-count{font-size:.765rem;border-radius:20px;background:#e7eafe;color:#354abf;position:absolute;right:7px;top:6px;font-weight:700;min-width:20px;line-height:20px}
+[aria-pressed=true]>.day-count{background:var(--blue);color:white}
+.day-summary .plan-entry{margin-top:14px;padding-top:12px}
+.plan-entry{min-width:0}
+.plan-entry h3,.day-summary .plan-entry h3{margin:7px 0 14px;line-height:1.34;overflow-wrap:anywhere;font-size:1.11rem}
+.entry-head{gap:9px}
+.entry-head .entry-tag,.today-plan .entry-tag{font-size:.875rem}
+.entry-buttons{margin-left:auto;gap:6px}
+.entry-buttons .text{min-height:40px;padding-inline:6px}
+.entry-buttons .icon{color:#a13242}
+.entry-buttons .icon:hover{background:#fff0f1}
+.trip-badge{font-weight:500;gap:3px;color:var(--muted);font-size:.87rem}
+.calendar-pieces{display:flex;flex-wrap:wrap;gap:9px}
+.calendar-piece{position:relative;display:grid;place-items:center;flex:none;width:61px;height:67px;padding:6px;border:1px solid transparent;background:var(--wash);border-radius:12px}
+.calendar-piece img,.calendar-piece>svg{width:100%;height:100%;min-height:0;min-width:0;object-fit:contain}
+.calendar-piece>span,.pick-box{width:23px;height:23px;border:1px solid var(--line);background:white;border-radius:50%;display:grid;place-items:center;color:var(--ink)}
+.calendar-piece>span{position:absolute;right:-4px;top:-5px;box-shadow:0 1px 3px #19255812}
+.calendar-piece[aria-pressed] span,.pick-box{border-radius:7px;border-color:#acb1c5}
+.calendar-piece[aria-pressed=true],.calendar-piece:hover,.calendar-piece:focus-visible{border-color:var(--blue);background:var(--soft)}
+.calendar-piece[aria-pressed=true]>span,[aria-pressed=true]>.pick-box{background:var(--blue);color:white;border-color:var(--blue)}
+.calendar-piece:hover:not([aria-pressed]){background:#fff6f5;border-color:#ecaab0}
+.calendar-piece:hover:not([aria-pressed])>span{background:#bd2e39;color:#fff;border-color:#bd2e39}
+.plan-entry .day-actions{gap:0 17px;margin-top:10px}
+.plan-entry .day-actions .text{min-height:39px;font-size:.9rem;gap:4px}
+.day-summary .hint{margin-top:15px}
+.plan-list{padding:23px;border:1px solid var(--line);border-radius:21px}
+.scoped-trip{margin-bottom:18px}
+.scoped-trip h2{display:flex;gap:10px;align-items:center;overflow-wrap:anywhere}
+.agenda-filters{padding-bottom:18px}
+.agenda-filters .search{width:min(100%,312px)}
+.batch-guidance,.closet-batch{color:#353f79;background:var(--soft);border-radius:13px;font-size:.93rem;line-height:1.5;margin-bottom:14px;padding:11px 16px;gap:5px 12px}
+.batch-guidance button,.closet-batch button,.agenda-date .text,.closet-filter .text,.today-plans .text{min-height:38px}
+.agenda-day{display:grid;grid-template-columns:146px 1fr;gap:16px;border-top:1px solid var(--line);padding:20px 0}
+.agenda-day:last-child{padding-bottom:0}
+.agenda-date{align-self:start;align-items:start;flex-direction:column;gap:4px;padding-top:9px}
+.agenda-date h3{font-size:1.05rem}
+.agenda-entries{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;min-width:0;align-items:start}
+.agenda-entries article{padding:11px 16px 9px;border:1px solid var(--line);border-radius:17px}
+.agenda-entries .calendar-pieces{margin-bottom:8px}
+.agenda-entries .is-picked{border-color:#98a8fa;box-shadow:0 0 0 1px #98a8fa}
+.agenda-entries .calendar-piece[aria-pressed]{margin-block:2px}
+.worn-warning{font-size:.95rem;border-radius:12px;padding:12px;margin-top:14px;background:#fff4e4;color:#854714;line-height:1.45}
+.selection-dock{z-index:8;position:sticky;bottom:14px;background:white;padding:12px 17px;border-radius:17px;max-width:740px;margin:12px auto 0;box-shadow:0 7px 27px #0a10331c;border:1px solid #e2e5f4;flex-wrap:wrap}
+.selection-dock small{flex-basis:100%;color:#a13242}
+.selection-dock b{margin-right:auto;font-size:.95rem}
+.selection-dock .btn{min-height:41px}
+.selection-dock .text{padding:10px}
+.removal-feedback{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);z-index:14;max-width:94vw;border-radius:17px;color:white;background:#212335;box-shadow:0 5px 22px #19255824;padding:9px 12px 9px 19px;font-size:.95rem;width:max-content}
+.removal-feedback .text,.removal-feedback .text:hover{color:#c7d4ff;min-height:39px}
+.removal-feedback:has(+.toast){bottom:94px}
+.planner:has(.selection-dock){padding-bottom:50px}
+body:has(.selection-dock) .removal-feedback{bottom:98px}
+.clear-query{width:32px;height:34px;display:grid;place-items:center;border-radius:20px;flex:none}
+.clear-query:hover{background:#81859c20}
+.search input,.collection-bar.small .search input{min-width:0;flex:1}
+.search:has(.clear-query){padding-right:5px}
+.collection-bar>.search{width:min(100%,254px)}
+.room-panel>.search{margin:0 3px 13px;flex:none;min-height:40px}
+.card-shortcuts{gap:4px 15px;margin-top:8px;justify-content:flex-start}
+.card-shortcuts .text{min-height:38px;gap:5px}
+.card-shortcuts .text:last-of-type{margin-left:auto}
+.card-shortcuts small{width:100%}
+.closet-filter{margin:-11px 0 18px}
+.availability .trigger{font-size:.94rem;font-weight:600}
+.availability .pop{left:0;right:auto}
+.today-plans{padding:15px 22px;border:1px solid var(--line);border-radius:19px;margin:-9px 0 30px}
+.today-plans .section-title{margin-bottom:7px}
+.today-plans .section-title h2{font-size:1.2rem}
+.today-plan{padding:9px 0;border-top:1px solid var(--line);flex-wrap:nowrap}
+.today-outfit{text-align:left;min-width:0;overflow-wrap:anywhere}
+.today-outfit .day-thumbs{flex-wrap:nowrap;flex:none}
+.today-outfit .day-thumbs>span{width:44px;height:46px}
+.today-plan>.text{flex:none}
+@media(max-width:1030px){
+  .agenda-entries{grid-template-columns:1fr}
+  .agenda-day{grid-template-columns:130px minmax(0,1fr)}
+}
+@media(max-width:690px){
+  .planner .heading{gap:8px;align-items:center;margin-bottom:17px;position:relative}
+  .planner .heading h1{font-size:clamp(1.42rem,6vw,1.85rem)}
+  .planner .heading .sub{font-size:.88rem;margin-top:13px}
+  .planner .heading .btn{position:absolute;top:-5px;right:0;padding:0 12px;gap:5px}
+  .planner .heading .rays{display:none}
+  .planner-tools{margin-bottom:13px}
+  .planner-tools .segments button{padding:0 13px}
+  .planner-tools .select-plans{padding:0 13px}
+  .planner .month-nav h2{font-size:1.12rem;letter-spacing:-.04em}
+  .planner .month-nav button{min-height:38px;font-size:.895rem}
+  .planner .month-nav .icon{width:37px}
+  .plan-list{padding:13px;border-radius:16px}
+  .planner .month-days button{justify-content:center;font-size:.875rem;padding:3px 0}
+  .month-days button:has(.day-count){justify-content:flex-start;padding-left:3px}
+  .day-count{min-width:15px;line-height:15px;right:1px;top:4px;font-size:.75rem}
+  .agenda-day{display:block;padding:11px 0}
+  .agenda-date{flex-direction:row;align-items:center;margin-bottom:8px;padding:0;min-height:38px}
+  .agenda-entries article{padding:9px 12px}
+  .agenda-filters,.agenda-filters .search,.collection-bar>.search{width:100%}
+  .agenda-filters .pill{height:37px;padding:0 16px}
+  .agenda-filters .search{order:-1}
+  .selection-dock{bottom:calc(75px + env(safe-area-inset-bottom));gap:6px;padding:9px 10px}
+  .selection-dock .btn{padding:0 13px;font-size:.875rem;gap:4px}
+  .selection-dock b{font-size:.875rem}
+  .selection-dock .text{padding:8px 4px;font-size:.875rem}
+  .removal-feedback{bottom:calc(75px + env(safe-area-inset-bottom));gap:10px;font-size:.9rem;padding:9px 8px 9px 14px}
+  .removal-feedback:has(+.toast),body:has(.selection-dock) .removal-feedback{bottom:calc(160px + env(safe-area-inset-bottom))}
+  .entry-buttons .text{font-size:.89rem}
+  .calendar-piece{width:54px;height:61px}
+  .closet-filter{margin-top:-4px}
+  .today-plans{padding:11px 13px;margin:0 0 24px}
+  .today-outfit{font-size:.92rem;gap:9px}
+  .today-outfit .day-thumbs>span:not(:first-child){display:none}
+  .today-plans .section-title h2{font-size:1.09rem;gap:6px}
+  .card-shortcuts{gap:4px 12px}
+}
+@media(max-width:380px){
+  .planner .heading .btn svg,.trip-badge svg,.planner-tools .segments button svg{display:none}
+  .planner .heading .btn{padding-inline:10px}
+  .planner .heading h1{font-size:1.28rem}
+  .planner-tools .segments button{font-size:.875rem;padding-inline:12px}
+  .planner .month-nav .icon{width:33px}
+  .planner .month-nav h2{font-size:1rem}
+  .trip-badge{font-size:.82rem}
+  .entry-head{gap:5px}
+  .agenda-entries article{padding-inline:9px}
+  .pick-box{width:19px;height:19px}
+}
+.thumbnail>.piece-drawing,.item-img>.piece-drawing{position:absolute;padding:10%}
+.planner-form .form-keep{position:sticky;top:0;z-index:4;background:white;padding:8px 0;margin-block:-6px;box-shadow:0 6px 8px #fff}
+.planner-form .form-keep:has(.btn:focus-visible){padding-top:10px}
+.planner-form .picker button{scroll-margin-top:96px}
+.agenda-entries .same-piece{display:block;text-align:left;overflow-wrap:anywhere;line-height:1.45;color:var(--blue);font-size:.9rem;padding:9px 0}
+body:has(.selection-dock) .toast{bottom:103px}
+.selection-dock .btn:disabled{opacity:.53}
+@media(max-width:860px){
+  .day-summary{scroll-margin-top:14px}
+  .day-summary .plan-entry:last-of-type{scroll-margin-bottom:115px}
+}
+@media(max-width:690px){
+  body:has(.selection-dock) .toast{bottom:calc(163px + env(safe-area-inset-bottom))}
+  .room-main .heading .room-actions .undo svg{display:block}
+  .planner .month-days button{scroll-margin-bottom:84px}
+  .agenda-entries .calendar-piece,.agenda-day button,.collection .tile{scroll-margin-bottom:158px}
+  .plan-entry .day-actions .text{min-height:41px}
+  .planner .heading .sub{margin-top:18px}
+  .calendar-piece>span{width:24px;height:24px}
+}

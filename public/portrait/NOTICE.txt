@@ -1,0 +1,7 @@
+Human 3.3.6, © Vladimir Mandic. Distributed under the MIT license in HUMAN-LICENSE.txt.
+Browser bundle from @vladmandic/human. The 468 landmark triangle indices are extracted from src/face/facemeshcoords.ts.
+TensorFlow.js, Google MediaPipe BlazeFace and Face Mesh, and Google MoveNet SinglePose Lightning v4, converted for Human by Vladimir Mandic. Apache 2.0 license included in Apache-2.0.txt.
+https://github.com/vladmandic/human
+https://github.com/tensorflow/tfjs
+https://github.com/google-ai-edge/mediapipe
+https://tfhub.dev/google/movenet/singlepose/lightning/4

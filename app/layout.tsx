@@ -5,6 +5,13 @@ import "./size.css";
 import "./planner.css";
 import "./stylist.css";
 import "./account.css";
+import "./studio.css";
+import "./travel.css";
+import "./portrait.css";
+import "./quick-actions.css";
+import "./nav.css";
+import "./front.css";
+import "./demo.css";
 export const metadata: Metadata = {
   title: "Drape — Your personal wardrobe",
   description: "Collect your clothes and find your best outfits for any occasion.",

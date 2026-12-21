@@ -5,9 +5,10 @@ import {Modal} from "./ui"
 
 const steps=[
   {title:"Welcome to Drape",text:"Your wardrobe travels with you. Sign in with the same account on your phone and laptop to see the clothes and outfits you save.",pieces:["olive","khaki","white"]},
-  {title:"Add your clothes",text:"Pick Men or Women and tap +. Use a front-facing photo on a plain background. Check the cutout, confirm the category and color, then add a size if you know it.",pieces:["oxford","denim","cap"]},
+  {title:"Add your clothes",text:"Upload a photo, paste a link or use Bulk add for several items. If someone is wearing it, choose Worn photo first. Mark the garment, preview the cutout, then confirm the details.",pieces:["oxford","denim","cap"]},
   {title:"Find a combination",text:"Start with a top and bottoms. In Mix & Match, choose an occasion or lock a favorite piece. Save a look with the heart, or try sample clothes before uploading yours.",pieces:["rose","satin","purse"]},
-  {title:"Make it yours",text:"Open Dressing Room and choose Edit avatar to enter your measurements. Try pieces, adjust how they sit and save the look. Tap your initials to refresh or add Drape to your phone.",pieces:["knit","navy","watch"]},
+  {title:"Create your avatar",text:"In Dressing Room, open Edit avatar and choose From photo. Try a sample or preview your own selfie and full-body photo. Check your measurements, then save your avatar. Drag to turn it.",pieces:["plain","denim","white"]},
+  {title:"Make it yours",text:"Try Complete look and Styling tips in Dressing Room. Choose As outer for an open shirt over a tee. Open More for saved looks, Calendar, Pack a trip and Shopping. Tap your initials to install Drape.",pieces:["knit","navy","watch"]},
 ]
 export function Tutorial({finish,busy,failed}:{finish:(action:"samples"|"close"|"add")=>void;busy:boolean;failed:boolean}){
   const [step,set]=useState(0)

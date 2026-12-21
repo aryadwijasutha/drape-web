@@ -1,5 +1,7 @@
 "use client"
-import {useId,useRef,type ReactNode,type PointerEvent} from "react"
+import {useEffect,useState,useId,useRef,type ReactNode,type PointerEvent} from "react"
+import {mannequin,renderTurn} from "./turn"
+import {faceMaterial} from "./face-surface"
 import {Tailored,Accessory,Footwear} from "./tailor"
 import {boundsFor,zIndex,styleOptions,eyeLine,waistLine} from "./fit"
 import {type Piece,type Section} from "./catalog"
@@ -73,10 +75,31 @@ function Face({p,woman,skinId}:{p:Profile,woman:boolean,skinId:string}){
     {p.style===6&&path("M-34 67 Q-42 27 0 26 Q37 26 34 67 Q30 32 1 36 Q-29 32 -34 67",hair,.57)}
   </g>
 }
+// The same head is used in saved looks, comparisons and manual adjustment.
+function PortraitHead({p,headwear,hijab}:{p:Profile;headwear:boolean;hijab:boolean}){
+  const [url,show]=useState("")
+  useEffect(()=>{
+    let live=true
+    if(!p.portrait)return
+    const dummy=(kind:string)=>({kind} as Piece)
+    const model=mannequin(p,"Men",hijab?[dummy("Hijab")]:headwear?[dummy("Hat")]:[],{},skins[p.skin],hairs[p.hair],skins[p.portrait.skin])
+    model.parts=model.parts.slice(1,model.headEnd)
+    void faceMaterial(p.portrait).then(map=>{
+      if(!live)return
+      const tile=document.createElement("canvas")
+      tile.width=384;tile.height=448
+      const ctx=tile.getContext("2d")!,img=ctx.createImageData(tile.width,tile.height)
+      renderTurn(model,0,new Map([["portrait",map]]),img,new Float32Array(tile.width*tile.height),112)
+      ctx.putImageData(img,0,0);show(tile.toDataURL())
+    }).catch(()=>{if(live)show("")})
+    return ()=>{live=false}
+  },[p.portrait,p.skin,p.style,p.hair,p.beard,headwear,hijab])
+  return url?<image x="-48" width="96" height="112" href={url}/>:null
+}
 function Body({p,shape:s,uid,clip,taper,longLegs,headwear,hijab}:{p:Profile,shape:Shape,uid:string,clip?:string,taper:boolean,longLegs:boolean,headwear:boolean,hijab:boolean}){
   const {shoulder:a,wrist:r,woman}=s
   const w=taper?s.waist*.86:s.waist,h=s.hip
-  const hair=hairs[p.hair],skin=skins[p.skin],body=`url(#${uid}skin)`
+  const hair=hairs[p.hair],skin=p.portrait?.skin===p.skin?p.portrait.tone:skins[p.skin],body=`url(#${uid}skin)`
   return <g>
     <defs><Gradient id={uid+"skin"} c={skin}/><Gradient id={uid+"base"} c="#dedbd7"/></defs>
     {!hijab&&p.style===9&&<g>
@@ -105,7 +128,7 @@ function Body({p,shape:s,uid,clip,taper,longLegs,headwear,hijab}:{p:Profile,shap
     {path(taper?`M-${w} 181 Q0 189 ${w} 181 V263L${h} 311V348H-${h}V311L-${w} 263Z`:`M-${a-18} 131 L-31 125 Q0 212 31 125 L${a-18} 131 Q${a-26} 173 ${a-10} 186 L${w} 263 L${h} 308 L${h-1} 356 L5 356 L0 337 L-5 356 L-${h-1} 356 L-${h} 308 L-${w} 263 L-${a-10} 186 Q-${a-26} 173 -${a-18} 131Z`,`url(#${uid}base)`)}
     {seam(`M-${w} 263 Q0 269 ${w} 263`)}
     </g>
-    <g clipPath={`url(#${uid}headFit)`}><g transform="translate(0 6) scale(.80 .84)"><Face p={p} woman={woman} skinId={uid+"skin"}/></g></g>
+    <g clipPath={`url(#${uid}headFit)`}>{p.portrait?<PortraitHead p={p} headwear={headwear} hijab={hijab}/>:<g transform="translate(0 6) scale(.80 .84)"><Face p={p} woman={woman} skinId={uid+"skin"}/></g>}</g>
   </g>
 }
 
@@ -166,12 +189,12 @@ export function Figure({section,profile,items,mode="Illustrated",layout={},styli
             <path d={hijab?"M-32 47Q0 11 32 47V103L0 121L-32 103Z":headwear?"M-33 31H33V53H45V190H-45V53H-33Z":"M-210 -15H210V660H-210Z"}/>
           </clipPath>
         </defs>
-        <Body p={profile} shape={s} uid={uid} taper={taper} longLegs={longLegs} headwear={headwear} hijab={hijab} clip={trimFeet?`url(#${uid}baseFit)`:undefined}/>
+        <g data-surface="face"><Body p={profile} shape={s} uid={uid} taper={taper} longLegs={longLegs} headwear={headwear} hijab={hijab} clip={trimFeet?`url(#${uid}baseFit)`:undefined}/></g>
       </>}
       {sorted.map((p,i)=>{
         const [x,y,w,h]=boundsFor(p,s,items),pos=layout[transformKey(p.id,mode,!!photo)]||original
         const Renderer=p.group==="Shoes"?Footwear:p.group==="Accessories"?Accessory:Tailored
-        return <g key={p.id}><g transform={adj(pos,x,y)}>
+        return <g key={p.id}><g data-surface={p.id} transform={adj(pos,x,y)}>
           <Renderer p={p} s={s} all={items} draw={mode==="Illustrated"}/>
           {editing===p.id&&<rect x={x-w/2-5} y={y-h/2-5} width={w+10} height={h+10} fill="none" stroke="#455df4" strokeDasharray="5 4" strokeWidth="1.9" rx="9" vectorEffect="non-scaling-stroke"/>}
         </g>

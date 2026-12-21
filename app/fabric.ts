@@ -1,8 +1,8 @@
-import {surface,stretch,shoeProfile,type Surface} from "./warp"
+import {surface,stretch,shoeProfile,clothTone,type Surface} from "./warp"
 import {vectorize,type Art} from "./vector"
 import type {Panel} from "./fit"
 import {useEffect,useState} from "react"
-export type Fabric={png?:string;art?:Art}
+export type Fabric={png?:string;art?:Art;tone?:string}
 const sources=new Map<string,Promise<Surface>>()
 const mapped=new Map<string,Promise<Fabric>>()
 function source(url:string){
@@ -41,7 +41,8 @@ function mapSource(src:Surface,panels:Panel[],rect:Rect,long:boolean,draw:boolea
     stretch(src,mask,part.region,!!part.mirror,long)
     ctx.putImageData(mask,0,0);target.drawImage(c,0,0)
   }
-  return draw?{art:vectorize(target.getImageData(0,0,c.width,c.height))}:{png:result.toDataURL("image/png")}
+  const tone=clothTone(src)
+  return draw?{tone,art:vectorize(target.getImageData(0,0,c.width,c.height))}:{tone,png:result.toDataURL("image/png")}
 }
 export function useCloth(key:string,url:string|undefined,panels:Panel[],rect:Rect,long:boolean,draw:boolean){
   // The same curves are recreated while dragging or changing unrelated pieces.

@@ -1,7 +1,8 @@
 "use client"
 import type {Profile} from "./closet"
 import type {Section} from "./catalog"
-import {limits,estimate,type Measurements,type Metric} from "./measure"
+import {calibrate} from "./portrait"
+import {limits,type Measurements,type Metric} from "./measure"
 import {Ruler} from "lucide-react"
 
 const labels:Record<Metric,string>={
@@ -32,8 +33,8 @@ export function MeasurementFields({raw,change,section,p,set}:{raw:Inputs;change:
   function edit(next:Inputs){
     change(next)
     const v=readValues(next)
-    if(v.metrics)set({...p,...estimate(v.metrics,section)})
-    if(!v.active)set({...p,measurements:undefined,waist:0,hips:0,shoulders:0,height:0})
+    if(v.metrics)set(calibrate(p,v.metrics,section))
+    if(!v.active)set(calibrate(p,undefined,section))
   }
   function field(k:Metric){
     const unit=k==="weightKg"?"kg":"cm"

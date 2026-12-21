@@ -1,87 +1,117 @@
-# Drape Web 3.0
+# Drape Web 4.1 • Approval beta
 
-Host your own copy of Drape with a private GitHub repository, a Next.js app on Vercel and a Supabase project for login, wardrobe records and private garment photos. This build runs independently of ChatGPT. The first login opens a four-step guide.
+A standalone Next.js application for Vercel with Supabase Auth, PostgreSQL and private Storage. Drape uses its own email accounts. No ChatGPT sign-in, subscription, model API or service-role key is needed.
 
-**Start in private mode.** Only the confirmed Supabase account whose user ID matches `DRAPE_OWNER_ID` can open the wardrobe. Other visitors can reach the sign-in page if the deployment URL is public. To hide that page too, enable Vercel Deployment Protection for **All Deployments** on a plan that supports it. Standard Protection can leave the production domain reachable. A private GitHub repository controls access to your code.
+**Recommended rollout**  Start with Approval required. Verify one outside account and two separate wardrobes before sharing the sign-up link with a small group. The owner can change registration from the dashboard without editing the code.
 
-## 1. Create your private account
+## Updating an existing host
 
-1. Sign in at [Supabase](https://supabase.com/dashboard) and create a **new project**. Choose a region near you, such as Singapore if offered. Save the database password in a password manager. Drape never needs that password.
-2. In **Authentication**, leave email/password login enabled. Under the sign-up settings, **disable Allow new users to sign up**. Keep anonymous sign-ins disabled.
-3. In **Authentication → Users**, choose **Add user → Create new user**. Enter your own email and a strong, unique password. Enable **Auto Confirm User** only for your own verified address. Copy the new user's **UID**. This is the ID of your login, separate from the project ID.
-4. Open **SQL Editor → New query**. Paste the entire contents of [supabase/setup.sql](supabase/setup.sql) and run it once. Verify the `drape_wardrobes` table exists with row-level security enabled and the `drape-photos` bucket is private. The script may be rerun on this Drape project. Avoid projects with unrelated storage policies.
-5. From **Connect** or **Project Settings → API Keys**, copy the project URL and the **publishable** key beginning with `sb_publishable_`. Drape does not use a database connection string, legacy service role or secret key.
-6. For **Forgot password?**, open **Authentication → Email Templates → Reset Password**. Replace the message body with [supabase/recovery-email.html](supabase/recovery-email.html). This sends a code the person types into Drape. The default link template will not provide the required code. Default Supabase email delivery is restricted to project team addresses. For other recipients set up [custom SMTP](https://supabase.com/docs/guides/auth/auth-smtp) before relying on password recovery or enabling sign-ups.
+**Already on Web 4.0?** This release keeps the same dependencies, Supabase schema, storage, email templates and account settings. No SQL or new environment values are required.
 
-## 2. Put the source in a private GitHub repository
+1. In your current project, check the version in package.json. Save any local customizations in Git before changing files. If the version starts with 3, follow **Upgrading** below first.
+2. Extract this ZIP to a new folder. Copy the contents into your existing repository at the level containing package.json and vercel.json. Include the new app/demo folder, the lib folder and the tests. Keep your existing .git directory and local secrets. Never commit .env.local.
+3. With Node.js 24, run `npm ci` and `npm run check` from the project root. Push the updated files to the branch connected to your existing Vercel project. If deploying manually, use the same linked project and root. Keep the existing Supabase project and environment settings.
+4. After deployment, sign in as the owner. Click your initials, then **Preview guest demo**. Use **Next look** to choose an outfit and **Try dressing room** or **Try planner** to open it. Reset or refresh to clear sample changes. Check that your personal wardrobe still loads after leaving.
+5. In a signed-out window, verify that the normal landing page and registration mode still work. By default the demo is owner-only on a production build or Vercel preview. A direct visit to /demo without owner access returns a missing-page response. Host-level deployment protection is separate and remains under your control.
 
-Extract the ZIP. The repository root should contain `package.json`, `app/`, `lib/`, `public/` and `supabase/`. Keep `package-lock.json` and the hidden `.gitignore` file. Do not upload the ZIP itself, an SQLite database, private photos, `node_modules` or `.env.local`.
+### When you are ready for guests
 
-**Windows without Git commands** — In [GitHub Desktop](https://desktop.github.com/), choose **File → New repository**. Create an empty repository named `drape-web`. Copy the extracted project contents into that folder, review Changes, commit to main and click **Publish repository**. Keep **Keep this code private** checked.
+Optional environment variable `DRAPE_DEMO_ACCESS` controls only the sample pages. Set it to `public` on the desired Vercel environment and redeploy to show the two demo buttons to guests who can reach the site. Set it to `owner` or remove the variable and redeploy to return to private testing. Registration and approval remain independent. The sample demo cannot upload photos or sync data to an account.
 
-**Using Git instead** — Create an [empty private repository](https://github.com/new) without a README. Open a terminal in the extracted folder containing `package.json`. Replace YOUR-USERNAME in the remote URL.
+### What's new
 
-```sh
-git init -b main
-git add .
-git status
-git commit -m "Set up Drape Web"
-git remote add origin https://github.com/YOUR-USERNAME/drape-web.git
-git push -u origin main
+- Sample dressing room, saved looks, calendar, undo and trip packing for both wardrobes. Each tab starts fresh.
+- Improved waist and hip layering, collar and fabric colors, wide-leg jeans, heel geometry and handbag positioning. Dragging near a front, side or back view snaps to that angle. Unseen fabric surfaces are estimates.
+
+## What people see
+
+| Address | Purpose |
+| --- | --- |
+| / | Landing page with sample outfits, walkthrough and FAQ. Returning sessions go to the wardrobe. |
+| /demo | Sample dressing room. On a hosted build, only the owner can open it unless guest access is enabled. |
+| /demo?view=planner | Sample calendar with three outfits. The same access rules apply. |
+| /register | Email, password and verification code. The member waits for approval in review mode. |
+| /login | Sign-in, verification for returning users and password recovery by code. |
+| /wardrobe | Overview and first-use guide, or an account status screen. |
+| /admin | Owner dashboard for approvals, search, registration policy and recent changes. |
+| /privacy | Beta data and support information. Confirm the wording and add your support address before invitations. |
+
+## One-time setup
+
+### 1. Prepare the project
+
+- Unzip this package. Use the folder containing package.json as the repository root. Push its **contents** to a private GitHub repository. Keep the lockfile, Vercel configuration, hidden files, public assets and supabase folder. Keep credentials and local environment files out of Git.
+- Deploy the Next.js app to Vercel. GitHub Pages cannot run the API routes. Use Node.js 24.x. Vercel installs with npm ci and runs npm run check to block releases with failing tests. Use a separate Supabase project and protected preview for staging.
+- Use a dedicated Supabase project. If moving from Web 3.0 or 3.1, read **Upgrading** below before changing your live project.
+
+### 2. Create the owner and install the database
+
+1. In Supabase Auth, enable email and password, enable Confirm email and keep new sign-ups off until setup is complete. Keep anonymous sign-ins and any unused providers off.
+2. In Authentication → Users create the owner's email account with a strong password, and confirm it. Copy the user UID from the dashboard.
+3. In the SQL Editor run **supabase/setup.sql** as the project owner. It creates the access rules, a private photo bucket and the wardrobe table. With no owner configured the app stays closed. Keep the drape_private schema out of Data API exposed schemas.
+4. Open **supabase/owner.sql**, substitute the owner's UID inside the single quotes in the SQL Editor, then run it. This is the only manual owner assignment. There is no first-signup shortcut. The initial mode becomes review.
+5. Run each query in **supabase/verify.sql**. Expect true for each check, registration set to review and a second result with no extra policies in a dedicated project. If a policy appears, review it before sharing. Check the Data API exposes public and that the private bucket remains private.
+
+### 3. Set up email
+
+- Set the Supabase Auth Site URL to the final HTTPS production origin. Allow only trusted redirect destinations. Configure custom SMTP with a verified sender domain before sending to testers outside the project team. The built-in sender is restricted. Configure email volumes and rate limits for your pilot.
+- In Auth email templates paste **supabase/confirmation-email.html** into Confirm signup and **supabase/recovery-email.html** into Reset password. Both use the one-time code variable. This app expects a numeric code on its own page. A link-only template will confuse testers.
+- Leave Confirm email enabled. If it is disabled, Supabase may treat an address as verified without proof. The Drape UI warns on unexpected immediate signup sessions. That warning cannot secure a misconfigured Auth provider.
+- Keep SMTP secrets in Supabase. Drape sends verification and password recovery through Supabase. Approval and decline messages appear in Drape. No separate decision emails are sent.
+
+### 4. Deploy on Vercel
+
+Import the GitHub repository or select the existing project, confirm the production branch, and set the following environment variables on the deployment. Use separate values for preview and production. Redeploy after changing them.
+
+| Name | Value |
+| --- | --- |
+| SUPABASE_URL | HTTPS project URL ending in .supabase.co |
+| SUPABASE_PUBLISHABLE_KEY | Public project key beginning with sb_publishable_ |
+| DRAPE_SUPPORT_EMAIL | Monitored, public support email for the privacy page |
+
+The two Supabase values are required. No admin key is used. Owner identity and registration mode live in PostgreSQL. Environment flags from Web 3 have no effect in Web 4. Configure Vercel audience protection so the intended testers can actually reach your production domain. Keep staging and old deployments private.
+
+### 5. Invite your first tester
+
+1. Open /login in the deployed app. Sign in with the verified owner account. Finish or skip the tutorial. Open **More → Admin** or your initials → **Admin**. Check that registration says **Approval required**.
+2. Turn on **Allow new users to sign up** in Supabase Auth once email confirmation and delivery are ready. Keep it enabled while using review or open mode.
+3. From the production domain select **Copy sign-up link**. It copies this deployment’s /register URL, with no secret or access token. Anyone with that URL can submit a request while registration is accepting new users. Review mode gives you the final decision.
+4. Have a tester use a different browser profile and an outside email. They enter their email and password, enter the code from their inbox, then see a waiting page. No clothes can be loaded at this stage.
+5. Open **Admin → Pending → Refresh**. Check the exact address, select **Approve** or **Decline** and confirm. The visible waiting page checks again every 45 seconds. The tester can also press **Check status** or sign in later. Approved members see their own onboarding and wardrobe.
+6. Repeat with a second test user and run the acceptance list in OPERATIONS.md before admitting the rest of the group.
+
+## How registration works
+
+| Mode | New verified accounts | Existing accounts |
+| --- | --- | --- |
+| Approval required | Join the pending queue | Keep their current status |
+| Open | Get access automatically | Pending, declined and suspended accounts stay that way |
+| Closed | Drape stops taking new requests | Approved members keep working. Owner can still review requests. |
+
+**Closed** affects intake in Drape. For a full stop to provider account creation, disable new sign-ups in Supabase too. If a confirmation arrives while closed, that account cannot open a wardrobe. A later sign-in after reopening can submit the request. Re-enable provider sign-ups when reopening. No redeploy is required to change the Drape mode.
+
+Search members by email. Declined accounts can later be approved. Suspend an approved account to block new wardrobe reads, writes, photo access and imports. Restore returns its existing wardrobe. The decision history displays the last eight changes. The owner cannot use this screen to read a member's wardrobe or make another admin.
+
+## Upgrading
+
+- **Web 4.0**  Follow the update steps at the top. Skip one-time setup and keep your current database.
+- **Web 3.0 or 3.1 with Supabase**  Back up the database and the actual photo files separately. Test first on a copy. Verify the configured owner’s UID in the same project. Pause new registrations and writes during cutover. Run setup.sql, owner.sql and verify.sql, then deploy Web 4 against that project. Old personal records and photo IDs stay in place. Previously confirmed non-owner accounts start pending and must be reviewed. Confirm access before enabling new sign-ups. Remove DRAPE_OWNER_ID and DRAPE_ALLOW_SIGNUP from the new deployment configuration after verification.
+- **ChatGPT-hosted Drape**  This package includes the newer calendar, trip, styling, bulk upload and photo avatar code. It does not copy identities, wardrobe records or photos from the hosted site. Start with a new wardrobe for testing. Keep the old site until any export, owner mapping, image transfer and restoration have been independently checked.
+- **Future Web 4 releases**  Keep the same project and owner. Run migrations only when the release calls for them. Reapplying setup.sql preserves accounts and mode. Repeating owner.sql with the same UID is a no-op.
+
+## Local development
+
+Use Node.js 24. To test with samples only, run `npm ci` and `npm run dev` in the extracted folder. Open [the local demo](http://localhost:3000/demo). No Supabase credentials are required for local development with samples. Leave DRAPE_DEMO_ACCESS unset for this test.
+
+To test actual sign-in, use a separate Supabase test project. From a fresh folder, run these commands in PowerShell.
+
+```powershell
+npm ci
+Copy-Item .env.example .env.local
 ```
 
-This app uses two server routes. GitHub Pages cannot run them. Connect the repository to Vercel for hosting.
+Fill in the test project values in .env.local. Next run npm run dev and open [localhost](http://localhost:3000). Without a configured account service the landing page remains visible but registration is unavailable. Use npm run check for TypeScript, 18 test files and a production build. Tests use simulated service responses and isolated PostgreSQL. See [OPERATIONS.md](OPERATIONS.md) for technical details, launch checks and recovery.
 
-## 3. Deploy on Vercel
+## Reference documentation
 
-1. In [Vercel → New Project](https://vercel.com/new), import the GitHub repository. Grant repository access only where needed.
-2. Choose **Next.js**, Node.js **24.x**, and the root containing `package.json`. Leave the output directory at its default. The included `vercel.json` sets `npm ci` and `npm run build`.
-3. In **Environment Variables**, add these values to **Production**. Use a separate Supabase project if you later enable untrusted preview deployments. Avoid exposing production data to preview builds.
-
-| Variable | Value for your private test |
-| --- | --- |
-| `SUPABASE_URL` | Your project URL, such as `https://yourproject.supabase.co` |
-| `SUPABASE_PUBLISHABLE_KEY` | The project's `sb_publishable_…` key |
-| `DRAPE_OWNER_ID` | The UUID copied from Authentication → Users |
-| `DRAPE_ALLOW_SIGNUP` | `false` |
-
-4. Click **Deploy**. Copy your production URL. In **Supabase → Authentication → URL Configuration**, set **Site URL** to this exact HTTPS origin. Add your exact production URL as an allowed redirect URL if needed for confirmation email. Save the settings.
-5. Open the production URL and sign in with the email and password you created. Use those same credentials on your phone. If you change an environment variable later, redeploy the app.
-
-## 4. Your first login
-
-- In the tutorial, choose **Try samples** to see ranked outfits or **Add an item** to upload a piece. You can skip any time. Finishing or skipping is saved on your account. To replay it, tap your initials → **Replay the tutorial**.
-- A front-facing garment on a plain background gives the clearest cutout. Confirm its details and size. In **Mix & Match**, pick an occasion or lock a favorite item. In **Dressing Room**, edit your avatar measurements and try the outfit. A preview is an estimate of fit.
-- To check sync, save an outfit on your laptop and open **Saved** on your phone. Drape reloads on return to the app. Tap your initials → **Refresh** to check immediately. Saved outfits, clothing photos, measurements, ratings, calendar and wishlist follow the account. In-progress comparisons, the packing checklist and your personal fitting photo stay in the tab.
-- **iPhone** — Open the production URL in Safari, use Share → Add to Home Screen, enable Open as Web App when shown, and tap Add.
-- **Android** — Open the production URL in Chrome, choose Install or Add to Home screen in the menu and confirm. You can also use the install control in the account menu.
-- The home-screen app needs internet. You may have to sign in again when first opening it from the icon. **Sign out** ends the current device session.
-
-This deployment starts with sample clothes and an empty personal wardrobe. The Windows app and the existing private Drape site use separate databases. No personal data is included in this source and neither database is imported automatically. Keep any existing data folder backed up.
-
-## Troubleshooting
-
-| Symptom | What to check |
-| --- | --- |
-| Connect your Supabase project | Check all four Vercel settings, especially URL, key prefix and UID. Redeploy after changes. |
-| Access refused after entering your password | Verify the account email is confirmed and the UID matches `DRAPE_OWNER_ID`. Use your Drape password, separate from your Supabase dashboard password. |
-| Wardrobe fails to load or photos will not save | Run the SQL in the correct project. Verify the Data API is enabled, the table is in `public` and the private bucket is named `drape-photos`. Keep row-level security enabled. |
-| Recovery email missing or contains only a link | Install the code template above, check spam and delivery logs, and check SMTP restrictions. |
-| Changes disappear on another device | Use the same deployment and email on both devices, wait for a successful save and tap Refresh. Save again if a simultaneous change caused a conflict. |
-| Phone opens a provider login page | The deployment itself may be protected. Sign into the authorized Vercel account if required and then into Drape. |
-
-## Development and testing
-
-Install Node.js 24. In the repository root, run `npm ci`. Copy `.env.example` to `.env.local` and fill in your own values. On Windows PowerShell, use `Copy-Item .env.example .env.local`. Run `npm run dev` and visit [localhost:3000](http://localhost:3000). Using production Supabase credentials connects to your real wardrobe, including changes and deletions. Use a separate project for experiments.
-
-Run `npm run check` for type checking, automated tests and a production build. The tests use simulated accounts and an isolated PostgreSQL database in memory. They do not connect to Supabase. After setup, verify a real login, one photo upload, a reload, a second device and sign-out. A device without a session should see only the login page. Keep uploaded photos below 30 MB before processing. Processed WebP photos have a 4 MB limit.
-
-The app uses Next.js route handlers with the Supabase publishable key and HTTP-only session cookies. The server checks the signed-in account for each API call. PostgreSQL stores one revisioned JSON document per wardrobe. Storage policies limit photo paths to the user's own folder. Photos and database writes are separate operations. Back up both before changing providers or deleting an account.
-
-## Later, when you are ready for other users
-
-Keep `DRAPE_ALLOW_SIGNUP=false` while testing. For an intentional public launch, first configure SMTP, email confirmation, appropriate rate limits, backups, account deletion and a privacy policy. Test with two separate accounts in a staging project. Then enable sign-ups in Supabase and set `DRAPE_ALLOW_SIGNUP=true` in Vercel. Redeploy. This removes the app's single-owner restriction for confirmed email accounts. The row and photo permissions remain per user.
-
-## References
-
-[GitHub import for Vercel](https://vercel.com/docs/git/vercel-for-github) · [Next.js hosting](https://vercel.com/docs/frameworks/full-stack/nextjs) · [Deployment protection](https://vercel.com/docs/deployment-protection) · [Authentication settings](https://supabase.com/docs/guides/auth/general-configuration) · [Email templates](https://supabase.com/docs/guides/auth/auth-email-templates) · [Database policies](https://supabase.com/docs/guides/database/postgres/row-level-security) · [Storage policies](https://supabase.com/docs/guides/storage/security/access-control)
+[GitHub and Vercel](https://vercel.com/docs/git/vercel-for-github) · [Hosting Next.js](https://vercel.com/docs/frameworks/full-stack/nextjs) · [Deployment protection](https://vercel.com/docs/deployment-protection) · [Auth settings](https://supabase.com/docs/guides/auth/general-configuration) · [SMTP](https://supabase.com/docs/guides/auth/auth-smtp) · [Email codes](https://supabase.com/docs/guides/auth/auth-email-templates) · [Auth rate limits](https://supabase.com/docs/guides/auth/rate-limits) · [Database policies](https://supabase.com/docs/guides/database/postgres/row-level-security) · [Storage policies](https://supabase.com/docs/guides/storage/security/access-control) · [Backups](https://supabase.com/docs/guides/platform/backups)

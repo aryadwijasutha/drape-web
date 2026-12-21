@@ -4,8 +4,8 @@ import type {Piece,Saved,Section} from "./catalog"
 import type {Personal,Studio} from "./personal"
 import type {CustomLook,Profile} from "./closet"
 
-type Data = Personal & Studio & {guided:boolean,pieces:Piece[],saved:Saved[],designs:CustomLook[],profiles:Partial<Record<Section,Profile>>}
-export type Account={tag:string;name:string|null;email:string}
+type Data = Personal & Studio & {revision:number;trips:import("./travel").HistoryTrip[];guided:boolean,pieces:Piece[],saved:Saved[],designs:CustomLook[],profiles:Partial<Record<Section,Profile>>}
+export type Account={tag:string;name:string|null;email:string;admin:boolean}
 export type SignedIn={wardrobe:Data;account:Account;checked:number}
 const api="/api/wardrobe"
 const events="drape-sync"
@@ -19,6 +19,7 @@ export function useCloud(){
   const [error,setError]=useState("")
   const [refreshing,setRefreshing]=useState(false)
   const [busy,setBusy]=useState(false)
+  const lastRevision=useRef(-1)
   const writeLock=useRef(false)
   const ticket=useRef(0)
   const clear=useCallback((link="")=>{
@@ -35,15 +36,16 @@ export function useCloud(){
         if(current===ticket.current){clear();setError("Your session ended. Reopen Drape to sign in.")}
         return
       }
-      if(response.status===401){
+      if(response.status===401||response.status===403){
         const info=await response.json() as {signIn:string}
-        if(current===ticket.current)clear(info.signIn)
+        if(current===ticket.current){clear(info.signIn);if(response.status===401)window.location.replace("/login")}
         return
       }
       if(!response.ok)throw Error()
       const {account,wardrobe}=await response.json() as SignedIn
       if(!account?.tag||!Array.isArray(wardrobe?.pieces))throw Error()
       if(current!==ticket.current)return
+      lastRevision.current=wardrobe.revision
       setSignIn("");setError("")
       setSession(previous=>{
         const unchanged=previous?.account.tag===account.tag&&JSON.stringify(previous.wardrobe)===JSON.stringify(wardrobe)
@@ -95,17 +97,19 @@ export function useCloud(){
       const form=new FormData()
       form.set("data",JSON.stringify(body))
       if(file)form.set("photo",file,"piece.webp")
-      const res=await fetch(api,{method:"POST",body:form,headers:{"X-Drape":"wardrobe","X-Drape-Account":session.account.tag}})
+      const res=await fetch(api,{method:"POST",body:form,headers:{"X-Drape":"wardrobe","X-Drape-Account":session.account.tag,"X-Drape-Revision":String(lastRevision.current)}})
       if(current!==ticket.current)return
-      if(res.status===401||res.status===409||res.redirected||res.headers.get("content-type")?.includes("text/html")){
+      if(res.status===401||res.status===403||res.status===409||res.redirected||res.headers.get("content-type")?.includes("text/html")){
         clear();window.location.reload();return
       }
+      if(res.status===412)setError("Your wardrobe changed on another device. Refresh before continuing.")
       if(!res.ok){
         const detail=await res.json().catch(()=>null) as {message?:string}|null
         throw Error(detail?.message||"Couldn’t save. Please try again.")
       }
       const wardrobe=await res.json() as Data
       if(current!==ticket.current)return
+      lastRevision.current=wardrobe.revision
       setSession({...session,wardrobe,checked:Date.now()})
       setError("");broadcast("save")
       return wardrobe
