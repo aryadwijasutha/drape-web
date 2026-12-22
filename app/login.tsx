@@ -20,7 +20,7 @@ export function Login({policy,signup}:{policy:Registration;signup:boolean}){
   const unavailable=policy==="setup"||policy==="offline"
   const blocked=unavailable||(mode==="signup"&&!join)
   const titles={login:"Welcome back",signup:policy==="review"?"Join the beta":"Create your account",verify:"Check your inbox",forgot:"Forgot your password?",reset:"Choose a password"}
-  const copy={login:"Sign in to open your personal wardrobe.",signup:policy==="review"?"Confirm your email with a code. The owner will review your request before you can use Drape.":"Verify your email to start building your wardrobe.",verify:"Enter the confirmation code sent to "+email+". If you’ve already registered, try signing in.",forgot:"Enter your email to request a recovery code.",reset:"If this email has an account, check your inbox for a recovery code."}
+  const copy={login:"Sign in to open your personal wardrobe.",signup:policy==="review"?"The Drape owner will review your request before you can use it.":"Create your account to start building your wardrobe.",verify:"Enter the confirmation code sent to "+email+". If you’ve already registered, try signing in.",forgot:"Enter your email to request a recovery code.",reset:"If this email has an account, check your inbox for a recovery code."}
   function change(next:Mode,message=""){
     choose(next);secret("");code("");failed("");show(false);setNotice(message)
   }

@@ -1,6 +1,25 @@
 import {z} from "zod"
 import {access,accountTag,client,identity,registration,reply,sameSite} from "../../../lib/server"
 
+async function notifyOwner(email:string){
+  const key=process.env.RESEND_API_KEY?.trim()
+  const owner=process.env.DRAPE_OWNER_EMAIL?.trim()
+  if(!key||!owner)return
+  try{
+    await fetch("https://api.resend.com/emails",{
+      method:"POST",
+      headers:{Authorization:`Bearer ${key}`,"Content-Type":"application/json"},
+      body:JSON.stringify({
+        from:"Drape <onboarding@resend.dev>",
+        to:[owner],
+        subject:"New Drape request",
+        text:`${email} asked to join Drape. Sign in and review the request in the Admin panel.`
+      }),
+      signal:AbortSignal.timeout(8000)
+    })
+  }catch{}
+}
+
 const email=z.string().trim().email().max(254)
 const password=z.string().min(10).max(128)
 const token=z.string().trim().regex(/^\d{6,10}$/)
@@ -56,12 +75,9 @@ export async function POST(req:Request){
         await auth.resend({type:"signup",email:a.email})
       if(result.error?.status===429)return slow()
       if(result.error&&result.error.code!=="user_already_exists"&&result.error.code!=="email_exists")
-        return reply({message:"Couldn’t send a code. Check your details or try signing in."},400)
-      if("session" in result.data && result.data.session){
-        await auth.signOut({scope:"local"})
-        return reply({message:"Email confirmation must be enabled by the site owner."},503)
-      }
-      return reply({checkEmail:true})
+        return reply({message:"Couldn’t create your request. Check your details or try signing in."},400)
+      if(a.mode==="signup"&&!result.error)await notifyOwner(a.email)
+      return reply({ok:true})
     }
     const {data,error}=a.mode==="login"?await auth.signInWithPassword({email:a.email,password:a.password}):
       await auth.verifyOtp({email:a.email,token:a.token,type:a.mode==="reset"?"recovery":"email"})
