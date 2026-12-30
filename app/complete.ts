@@ -2,14 +2,16 @@ import {availableForMatching} from "./catalog"
 import {all,typeScore,occasions,shirtKind,type Piece,type Focus,type Section,type Saved} from "./catalog"
 import {preferences,signature,type ClosetData} from "./advisor"
 import {validSelection} from "./closet"
+import {suggestSwap} from "./swap"
 import {rank} from "./style"
 import {pairingTip} from "./accessory-pairing"
 import {varied,changeText} from "./look-variety"
 
-export type RequestLook={section:Section;pool:Piece[];chosen:Piece[];pins:string[];goal:Focus;saved:Saved[];data:ClosetData;shuffle:boolean;retry:boolean}
+export type RequestLook={swapId?:string;section:Section;pool:Piece[];chosen:Piece[];pins:string[];goal:Focus;saved:Saved[];data:ClosetData;shuffle:boolean;retry:boolean}
 export type MatchOption={pieces:Piece[];reason:string;occasion?:Focus}
 export type Proposal=MatchOption&{alternatives?:MatchOption[]}
 export function suggest(job:RequestLook,random=Math.random):Proposal{
+  if(job.swapId)return suggestSwap(job,job.swapId)
   const {section,chosen,pins,goal,saved,data,shuffle,retry}=job
   const keep=shuffle?[]:chosen.filter(p=>pins.includes(p.id))
   const fail=(reason:string)=>({pieces:[],reason})

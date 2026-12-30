@@ -138,7 +138,7 @@ export function restore(s:Saved,items:Piece[]){
   if(s.title)result.title=s.title
   return result
 }
-export function rank(items:Piece[],focus:Focus,anchor:string|string[], favorites:Saved[],round:number,prefs:Preferences={}):{looks:Look[],more:boolean,total:number,partners:string[],options?:Look[]}{
+export function rank(items:Piece[],focus:Focus,anchor:string|string[], favorites:Saved[],round:number,prefs:Preferences={}):{looks:Look[],more:boolean,total:number,partners:string[],options?:Look[],bestRank?:number}{
   const companions=prefs.completeWith??[]
   const allIds=typeof anchor==="string"?(anchor?[anchor]:[]):anchor
   const pins=items.filter(p=>availableForMatching(p)&&allIds.includes(p.id))
@@ -248,6 +248,7 @@ export function rank(items:Piece[],focus:Focus,anchor:string|string[], favorites
   }
   const partners=allIds.length?[...new Set(sorted.flatMap(c=>c.pieces.map(p=>p.id)).filter(id=>!allIds.includes(id)))]:[]
   return {looks,more:chosen.length>3,total:candidates.size,partners,
+    bestRank:prefs.collect?sorted[0]?.rank:undefined,
     options:prefs.collect?sorted.slice(0,180).map(c=>formatLook(c.pieces,c.occasion,c.score)):undefined}
 }
 

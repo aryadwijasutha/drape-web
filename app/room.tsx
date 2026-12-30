@@ -1,4 +1,6 @@
 "use client"
+import {swapBase} from "./swap"
+import {ArrowLeftRight} from "lucide-react"
 import {cardPieces,changes} from "./look-variety"
 import {WhyPass} from "./why-pass"
 import {headwear,eyewear} from "./extra-types"
@@ -302,6 +304,7 @@ export function Room({gate,use3D,idleMotion,openEditor,openSizes,openRotation,on
   const [choices,offer]=useState<NonNullable<Proposal["alternatives"]>>([])
   const [selectedChoice,selectChoice]=useState(0)
   const [pins,setPins]=useState<string[]>([])
+  const [swap,showSwap]=useState<{id:string;result?:Proposal}>()
   const [thinking,wait]=useState(false)
   const [feedback,report]=useState("")
   const [applied,markStyle]=useState<{action:string;before:Styling|undefined}>()
@@ -327,21 +330,24 @@ export function Room({gate,use3D,idleMotion,openEditor,openSizes,openRotation,on
     return ()=>{task.current?.terminate();task.current=null}
   },[state,available,goal,panel])
   useEffect(()=>{offer([]);report("");recall(undefined);markStyle(undefined)},[poolKey,goal,personal.settings?.favorFresh,personal.tastes[section]?.join("|")])
+  useEffect(()=>{showSwap(undefined)},[currentID,poolKey,goal,panel,outfit,personal.settings?.favorFresh,personal.tastes[section]?.join("|")])
   function replacePieces(next:Piece[],anchors?:string[],suggested=false){
-    markStyle(undefined);recall(undefined)
+    showSwap(undefined);markStyle(undefined);recall(undefined)
     stop();fix(anchors);report("");offer([]);setPins(prev=>prev.filter(id=>next.some(p=>p.id===id)))
     remember(prev=>[...prev.slice(-23),{ids:state.ids,suggested:state.suggested,styling:state.styling,anchors:fixed,priorPins:pins}])
     update({suggested,ids:next.map(p=>p.id),styling:cleanStyle(state.styling,next)})
   }
-  function propose(shuffle:boolean){
+  function propose(shuffle:boolean,swapId?:string){
     if(thinking)return
-    switchView(true)
-    const keep=shuffle?[]:pins.length?pins:fixed??worn.map(p=>p.id)
+    if(swapId)showSwap({id:swapId})
+    else{showSwap(undefined);switchView(true)}
+    const keep=swapId?pins:shuffle?[]:pins.length?pins:fixed??worn.map(p=>p.id)
     const {calendar,votes,wishes,tastes,favorites}=personal
-    const request:RequestLook={section,goal,pool:available,chosen:worn,pins:keep,saved,shuffle,retry:!shuffle&&!!fixed,
+    const request:RequestLook={swapId,section,goal,pool:available,chosen:worn,pins:keep,saved,shuffle,retry:!shuffle&&!!fixed,
       data:{calendar,votes,wishes,tastes,favorites,settings:{favorFresh:personal.settings?.favorFresh??true}}}
     function use(result:Proposal){
       stop()
+      if(swapId){showSwap({id:swapId,result});return}
       if(result.pieces.length){
         replacePieces(result.pieces,shuffle?undefined:keep,true)
         if(shuffle)setPins([])
@@ -350,7 +356,7 @@ export function Room({gate,use3D,idleMotion,openEditor,openSizes,openRotation,on
       }
       report(result.pieces.length&&!shuffle&&keep.length?result.reason+" Keeping "+worn.filter(p=>keep.includes(p.id)).map(p=>p.name).join(", "):result.reason)
     }
-    wait(true);report("")
+    wait(true);if(!swapId)report("")
     const fallback=()=>{try{use(suggest(request))}catch{stop();report("Couldn’t build this look. Try another piece.")}}
     try{
       const worker=new Worker(new URL("./suggest.worker.ts",import.meta.url))
@@ -359,6 +365,15 @@ export function Room({gate,use3D,idleMotion,openEditor,openSizes,openRotation,on
       worker.onerror=()=>{if(task.current===worker)fallback()}
       worker.postMessage(request)
     }catch{fallback()}
+  }
+  function applySwap(index:number){
+    const choice=swap?.result?.alternatives?.[index]
+    if(!choice||!swap||pins.includes(swap.id)||voting||thinking)return
+    const replacement=choice.pieces.find(p=>!worn.some(q=>q.id===p.id))
+    if(!replacement||!worn.every(p=>p.id===swap.id||choice.pieces.some(q=>q.id===p.id)))return
+    replacePieces(choice.pieces,undefined,true)
+    focus(replacement.id);offer([choice]);selectChoice(0);report(choice.reason)
+    details.current?.scrollTo(0,0)
   }
   function alternate(n:number){
     const option=choices[n]
@@ -392,6 +407,7 @@ export function Room({gate,use3D,idleMotion,openEditor,openSizes,openRotation,on
   }
   function pinItem(id:string){
     stop();offer([]);fix(undefined);recall(undefined);markStyle(undefined)
+    showSwap(undefined)
     const next=pins.includes(id)?pins.filter(i=>i!==id):[...pins,id]
     setPins(next);report(next.length?"Complete look keeps your pins and can replace the rest.":"Complete look keeps every piece you’re wearing.")
   }
@@ -515,7 +531,7 @@ export function Room({gate,use3D,idleMotion,openEditor,openSizes,openRotation,on
       {panel==="pieces"&&<div className="match-header">{suggestions}</div>}
       {panel==="avatar"?<span className="edit-step">{demo?"Sample avatar":section==="Men"?"Male avatar":"Female avatar"}</span>:comparing?<span className="edit-step">Size preview</span>:<div className="room-actions">
         <button className="text clear" disabled={!worn.length} onClick={clear}>Clear</button>
-        <button className="icon outline undo" disabled={!past.length} title="Undo last change" aria-label="Undo last change" onClick={()=>{stop();markStyle(undefined);recall(undefined);const {anchors,priorPins,...previous}=past[past.length-1];if(previous.ids){offer([]);setPins(priorPins??[]);fix(anchors);report("")}update(previous);remember(past.slice(0,-1));setPanel("pieces")}}><Undo2 size={18}/></button>
+        <button className="icon outline undo" disabled={!past.length} title="Undo last change" aria-label="Undo last change" onClick={()=>{stop();showSwap(undefined);markStyle(undefined);recall(undefined);const {anchors,priorPins,...previous}=past[past.length-1];if(previous.ids){offer([]);setPins(priorPins??[]);fix(anchors);report("")}update(previous);remember(past.slice(0,-1));setPanel("pieces")}}><Undo2 size={18}/></button>
         <button className="btn primary" onClick={beginSave} disabled={!canSave||busy||comparing}><Bookmark size={18}/>Save look</button>
       </div>}
     </div>
@@ -625,7 +641,33 @@ export function Room({gate,use3D,idleMotion,openEditor,openSizes,openRotation,on
               <div className="compare-foot"><button className="text" disabled={!canSave} onClick={()=>compare({...state,ids:worn.map(p=>p.id)})}><Columns2 size={16}/>Compare this look</button>{comparison}</div>
             </div>
             {tray}
-          {choices.length>1&&<div className="look-options" role="group" aria-label="Top outfit choices">{choices.map((look,i)=>{
+          {swapBase(worn)&&<section className="one-swap">
+            <button type="button" className="swap-toggle" aria-expanded={!!swap} disabled={voting||busy||thinking&&!swap}
+              onClick={()=>{
+                if(swap){stop();showSwap(undefined);return}
+                const free=worn.filter(p=>!pins.includes(p.id))
+                const first=free.find(p=>p.unavailable||p.inLaundry)??free.find(p=>p.group==="Shoes")??free[0]
+                if(first)propose(false,first.id)
+                else showSwap({id:""})
+              }}><ArrowLeftRight size={17}/>Swap one piece<ChevronDown size={17}/></button>
+            {swap&&(!swap.id?<p role="status">Every piece is pinned. Unpin one to swap it.</p>:<>
+              <label>Replace
+                <select aria-label="Piece to replace" disabled={thinking||busy||voting} value={swap.id} onChange={e=>propose(false,e.target.value)}>
+                  {worn.map(p=><option key={p.id} value={p.id} disabled={pins.includes(p.id)}>{p.name}{pins.includes(p.id)?" · Pinned":""}</option>)}
+                </select>
+              </label>
+              <p role="status">{thinking?"Checking your wardrobe…":swap.result?.alternatives?.length?"Choose a replacement. Everything else stays on.":swap.result?.reason||"Select another piece or try again."}</p>
+              {swap.result?.alternatives?.length?<div className="swap-tiles">
+                {swap.result.alternatives.map((choice,i)=>{
+                  const next=choice.pieces.find(p=>!worn.some(q=>q.id===p.id))
+                  return next?<button type="button" title={choice.reason} key={next.id} disabled={busy||thinking||voting} onClick={()=>applySwap(i)} aria-label={"Swap in "+next.name}>
+                    <span><PieceImage p={next}/></span><b>{next.name}</b><small>{choice.occasion}</small>
+                  </button>:null
+                })}
+              </div>:null}
+            </>)}
+          </section>}
+          {!swap&&choices.length>1&&<div className="look-options" role="group" aria-label="Top outfit choices">{choices.map((look,i)=>{
             const reference=choices[0].pieces
             const preview=cardPieces(look.pieces,reference,fixed??[])
             const removed=i&&!changes(look.pieces,reference).length?changes(reference,look.pieces)[0]:undefined
@@ -638,8 +680,8 @@ export function Room({gate,use3D,idleMotion,openEditor,openSizes,openRotation,on
               <small>{label}</small>
             </button>
           })}</div>}
-          <p role="status" className="suggest-tip">{thinking?"Matching your pieces…":feedback||(fixed?"Try another keeps your original pieces.":"Pin pieces to keep them. With no pins, Complete look keeps the whole outfit.")}</p>
-          {matching&&!thinking&&<div className="look-feedback">
+          {!swap&&<p role="status" className="suggest-tip">{thinking?"Matching your pieces…":feedback||(fixed?"Try another keeps your original pieces.":"Pin pieces to keep them. With no pins, Complete look keeps the whole outfit.")}</p>}
+          {!swap&&matching&&!thinking&&<div className="look-feedback">
             <div className="feedback-actions">
               {applied?<button className="finish-action" onClick={()=>{update({styling:applied.before});markStyle(undefined);remember(past.slice(0,-1))}}><Undo2 size={15}/>Undo styling</button>:
                 finish&&<button className="finish-action" title={finish.why} onClick={()=>{style(finish.patch);markStyle({action:finish.action,before:state.styling})}}><SlidersVertical size={15}/>{finish.action}</button>}
