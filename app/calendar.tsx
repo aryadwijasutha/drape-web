@@ -174,7 +174,7 @@ export function Calendar({notify,initialDay,trip,section,items,entries,saved,dra
           <button className="btn outline" onClick={()=>begin(makeEntry(day,section))}>Plan a look</button>
           {day<=today&&<button className="text" onClick={()=>begin({...makeEntry(day,section),worn:true})}>Log what I wore</button>}</div>}
         {daily.map(entryCard)}
-        <p className="hint">{daily.length?"Removing pieces here keeps them in your wardrobe.":"Only worn outfits count toward wear history and cost per wear."}</p>
+        <p className="hint">{daily.length?"Removing pieces here keeps them in your wardrobe.":"Mark outfits worn to update wear history. Each piece counts once per day."}</p>
       </section>
     </div>:<section className="plan-list">
       {scoped&&trip?<div className="scoped-trip"><h2><Luggage size={20}/>{trip.name}</h2><button className="text" onClick={()=>{scope(false);resetFilters()}}>Show full month</button></div>:monthNav}

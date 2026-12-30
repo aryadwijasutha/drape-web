@@ -29,6 +29,12 @@
 .item-wears,.day-actions,.overview-actions,.chosen-pieces,.match-options,.shop-controls,.day-thumbs,.partner-list{flex-wrap:wrap}
 .item-wears{margin:15px 0;gap:7px}
 .item-wears span,.entry-tag{font-size:.82rem;border-radius:8px;background:var(--wash);padding:6px 9px;color:#555867}
+.wear-days{margin:0 0 16px;font-size:.9rem}
+.wear-days summary{cursor:pointer;color:var(--blue);font-weight:650;padding:9px 0}
+.wear-days p.hint{margin:3px 0 10px}
+.wear-days ul{list-style:none;margin:0;padding:0;max-height:184px;overflow:auto}
+.wear-days li{display:flex;flex-wrap:wrap;justify-content:space-between;gap:5px;border-bottom:1px solid var(--line);padding:8px 4px}
+.wear-days li span{color:var(--muted)}
 .item-wears b{margin-left:3px;color:var(--ink)}
 .plan-single,.plan-now,.day-actions .text:not(.delete),.day-empty .text,.month-nav .text,.match-options .text{color:var(--blue)}
 .plan-single{margin:5px 0 16px}

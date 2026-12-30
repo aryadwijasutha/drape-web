@@ -2,7 +2,7 @@ import {reasonPenalty} from "./reason-model"
 import {insulating,sunny} from "./accessory-pairing"
 import {availableForMatching} from "./catalog"
 import {type Piece,type Section,type Focus,type Saved,all,sectionOf,groupOf,type Color} from "./catalog"
-import {type Climate,type Personal,type Studio,type Preferences,dayKey,wearInfo} from "./personal"
+import {type Climate,type Personal,type Studio,type Preferences,dayKey,confirmedDays,usage} from "./personal"
 import {type Look,rank} from "./style"
 import {brandKey,sizeLabel,type SizeKey} from "./sizing"
 export type ClosetData=Personal&Studio&{settings?:{favorFresh:boolean}}
@@ -45,9 +45,9 @@ export function learn(stock:Piece[],data:ClosetData,section:Section){
 export function preferences(stock:Piece[],data:ClosetData,section:Section,mode:Mode,climate:Climate="Mild"):Preferences{
   const profile=learn(stock,data,section)
   const weights=new Map<string,number>()
-  const today=dayKey()
+  const today=dayKey(),days=confirmedDays(data.calendar,today)
   for(const p of stock){
-    const {count,last}=wearInfo(p,data.calendar,today)
+    const {count,last}=usage(p,days)
     const ago=last?(Date.parse(today)-Date.parse(last))/86400000:Infinity
     const frequency=data.settings?.favorFresh===false&&mode!=="Rediscover"?0:mode==="Today"?ago<1?-10:ago<3?-6:ago<7?-2:0:
       mode==="Rediscover"?(count===0?11:clamp((ago-7)/4,6)-Math.min(count,10)):
@@ -61,7 +61,8 @@ export function preferences(stock:Piece[],data:ClosetData,section:Section,mode:M
       ((mode==="Today"||mode==="Pack a trip")&&climate==="Cold"&&!ps.some(p=>p.group==="Layers"||warm.has(p.kind))?-9:0)}
 }
 export function neglected(items:Piece[],data:Personal){
-  return items.filter(p=>availableForMatching(p)).map(p=>({p,...wearInfo(p,data.calendar)}))
+  const days=confirmedDays(data.calendar)
+  return items.filter(p=>availableForMatching(p)).map(p=>({p,...usage(p,days)}))
     .sort((a,b)=>a.count-b.count||(a.last??"").localeCompare(b.last??""))
 }
 export function brandHistory(items:Piece[],key:SizeKey){

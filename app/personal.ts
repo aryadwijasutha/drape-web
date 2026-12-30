@@ -38,9 +38,28 @@ export function dayKey(d=new Date()){
 export function validDay(day:string){return /^\d{4}-\d{2}-\d{2}$/.test(day)&&dayKey(new Date(day+"T12:00:00"))===day}
 export const rupiah=(n:number)=>"Rp"+Math.round(n).toLocaleString("id-ID")
 export const prettyDay=(day:string)=>new Date(day+"T12:00:00").toLocaleDateString("en-GB",{day:"numeric",month:"short",year:"numeric"})
+// A jacket can appear in several outfits on a trip day. Keep every calendar
+// entry but use one local date per item for usage and cost.
+export function confirmedDays(entries:Entry[],today=dayKey()){
+  const days=new Map<string,Map<string,number>>()
+  for(const e of entries){
+    if(!e.worn||e.day>today||!validDay(e.day))continue
+    for(const id of new Set(e.ids)){
+      let byDay=days.get(id)
+      if(!byDay){byDay=new Map();days.set(id,byDay)}
+      byDay.set(e.day,(byDay.get(e.day)??0)+1)
+    }
+  }
+  return days
+}
+export function usage(item:Piece,days:ReturnType<typeof confirmedDays>){
+  const dates=days.get(item.id),count=dates?.size??0
+  let last:string|undefined
+  if(dates)for(const day of dates.keys())if(!last||last<day)last=day
+  return {count,last,cost:count&&item.price!==undefined?item.price/count:undefined}
+}
 export function wearInfo(item:Piece,entries:Entry[],today=dayKey()){
-  const worn=entries.filter(e=>e.worn&&e.day<=today&&e.ids.includes(item.id)).map(e=>e.day).sort()
-  return {count:worn.length,last:worn.at(-1),cost:worn.length&&item.price!==undefined?item.price/worn.length:undefined}
+  return usage(item,confirmedDays(entries,today))
 }
 export function fitReport(piece:Piece,body?:Measurements,usual?:UsualSizes){
   const notes:string[]=[]

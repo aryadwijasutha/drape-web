@@ -4,7 +4,7 @@ import {Check,LockKeyhole,X,Ruler,Heart,CalendarDays,Layers,Coins,History} from 
 import {type Piece,type Section,palette,type Color} from "./catalog"
 import {type Measurements} from "./measure"
 import type {UsualSizes} from "./sizing"
-import {type Aesthetic,aesthetics,themes,prettyDay,wearInfo,fitReport,rupiah,type Personal} from "./personal"
+import {type Aesthetic,aesthetics,themes,prettyDay,dayKey,confirmedDays,usage,fitReport,rupiah,type Personal} from "./personal"
 import {Modal,PieceImage,Collection} from "./ui"
 import {versatility} from "./style"
 
@@ -52,13 +52,23 @@ export function FitNote({p,body,usual,compact=false}:{p:Piece;usual?:UsualSizes;
   </div>
 }
 export function ItemHistory({p,data}:{p:Piece;data:Personal}){
-  const info=wearInfo(p,data.calendar)
-  return <div className="item-wears">
-    {p.price!==undefined&&<span>Price <b>{rupiah(p.price)}</b></span>}
-    <span>Worn <b>{info.count}×</b></span>
-    {info.last&&<span>Last worn <b>{prettyDay(info.last)}</b></span>}
-    {info.cost!==undefined&&<span>Per wear <b>{rupiah(info.cost)}</b></span>}
-  </div>
+  const today=dayKey()
+  const days=useMemo(()=>confirmedDays(data.calendar,today),[data.calendar,today])
+  const info=usage(p,days)
+  const dates=Array.from(days.get(p.id)??[]).sort(([a],[b])=>b.localeCompare(a))
+  return <>
+    <div className="item-wears">
+      {p.price!==undefined&&<span>Price <b>{rupiah(p.price)}</b></span>}
+      <span>Worn <b>{info.count} {info.count===1?"day":"days"}</b></span>
+      {info.last&&<span>Last worn <b>{prettyDay(info.last)}</b></span>}
+      <span>Per wear <b>{info.cost===undefined?"—":rupiah(info.cost)}</b></span>
+    </div>
+    {dates.length>0&&<details className="wear-days">
+      <summary>Wear history</summary>
+      <p className="hint">Each day counts once, even with multiple outfits.</p>
+      <ul>{dates.map(([date,n])=><li key={date}><time dateTime={date}>{prettyDay(date)}</time><span>{n} {n===1?"outfit":"outfits"}</span></li>)}</ul>
+    </details>}
+  </>
 }
 export function Pairings({p,items,pair}:{p:Piece;items:Piece[];pair:(q:Piece)=>void}){
   const matches=useMemo(()=>{
@@ -80,7 +90,9 @@ export function Insights({items,choose,data}:{items:Piece[];choose:(p:Piece)=>vo
   const [tab,select]=useState<typeof metrics[number]>("Most versatile")
   const [more,show]=useState(false)
   const pairs=useMemo(()=>versatility(items),[items])
-  const rows=items.map(p=>({p,partners:pairs.get(p.id)?.size??0,...wearInfo(p,data.calendar)}))
+  const today=dayKey()
+  const days=useMemo(()=>confirmedDays(data.calendar,today),[data.calendar,today])
+  const rows=items.map(p=>({p,partners:pairs.get(p.id)?.size??0,...usage(p,days)}))
   const fav=rows.filter(r=>data.favorites.includes(r.p.id))
   const active=tab==="Favorites"?fav:tab==="Most worn"?rows.filter(r=>r.count).sort((a,b)=>b.count-a.count):
     tab==="Least worn"?rows.sort((a,b)=>a.count-b.count||(a.last??"").localeCompare(b.last??"")):
@@ -88,10 +100,10 @@ export function Insights({items,choose,data}:{items:Piece[];choose:(p:Piece)=>vo
     rows.filter(r=>r.partners).sort((a,b)=>b.partners-a.partners)
   const help={
     "Most versatile":"Ranked by how many other pieces work with each item in strong combinations across occasions. Unavailable items are excluded.",
-    "Most worn":"Each outfit marked worn in Calendar counts once for every piece in it.",
-    "Least worn":"Unworn pieces come first, followed by the lowest wear counts and oldest wear dates.",
+    "Most worn":"Days marked worn in Calendar. A piece counts once per day, even across several outfits.",
+    "Least worn":"Unworn pieces come first, followed by the fewest days worn and oldest wear dates.",
     "Favorites":"Tap a heart on a piece to keep it here and give it a boost in Mix & Match.",
-    "Cost per wear":"Purchase price divided by recorded wears. Add a price in Edit item and mark outfits worn in Calendar."
+    "Cost per wear":"Purchase price divided by days worn. Only pieces with a price and at least one confirmed day appear here."
   }
   return <section className="stats-list">
     <div className="section-title"><h2>Wardrobe insights</h2>{active.length>6&&<button className="text" onClick={()=>show(!more)}>{more?"Show less":"View all ("+active.length+")"}</button>}</div>
@@ -103,7 +115,7 @@ export function Insights({items,choose,data}:{items:Piece[];choose:(p:Piece)=>vo
     {active.length?<div className="insight-rows">{active.slice(0,more?undefined:6).map(({p,partners,count,last,cost})=>
       <button key={p.id} onClick={()=>choose(p)}>
         <span className="tiny"><PieceImage p={p}/></span>
-        <span><b>{p.name}</b><small>{tab==="Most versatile"?partners+" compatible "+(partners===1?"piece":"pieces"):tab==="Cost per wear"?rupiah(cost!)+" per wear · "+count+"×":tab==="Favorites"?p.kind+(p.size?" · "+p.size:""):!last?"Never worn":count+"× · "+prettyDay(last)}</small></span>
+        <span><b>{p.name}</b><small>{tab==="Most versatile"?partners+" compatible "+(partners===1?"piece":"pieces"):tab==="Cost per wear"?rupiah(cost!)+" per wear · "+count+(count===1?" day":" days"):tab==="Favorites"?p.kind+(p.size?" · "+p.size:""):!last?"Never worn":count+(count===1?" day":" days")+" · "+prettyDay(last)}</small></span>
         {data.favorites.includes(p.id)&&<Heart size={16} fill="#e84861" color="#e84861"/>}
       </button>)}</div>:<p className="insight-empty">{tab==="Favorites"?"No favorite pieces yet.":tab==="Most versatile"?"Add a matching top and bottom or a dress and shoes to start.":tab==="Cost per wear"?"No priced pieces with logged wears yet.":"No outfits marked worn yet."}</p>}
   </section>
