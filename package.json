@@ -1,6 +1,6 @@
 {
   "name": "drape-wardrobe",
-  "version": "4.2.0",
+  "version": "4.4.0",
   "private": true,
   "engines": {
     "node": "24.x"
@@ -10,8 +10,9 @@
     "build": "next build --webpack",
     "start": "next start",
     "typecheck": "tsc --noEmit",
-    "test": "node tests/run.mjs",
-    "check": "npm run typecheck && npm test && npm run build"
+    "test": "node scripts/verify-all.mjs",
+    "check": "npm run typecheck && npm run test:release && npm run build",
+    "test:release": "node tests/run.mjs"
   },
   "dependencies": {
     "@supabase/ssr": "0.12.7",
@@ -20,7 +21,9 @@
     "next": "16.5.3",
     "react": "19.3.1",
     "react-dom": "19.3.1",
-    "zod": "3.25.76"
+    "sharp": "0.35.6",
+    "zod": "3.25.76",
+    "three": "0.188.0"
   },
   "devDependencies": {
     "@electric-sql/pglite": "0.6.3",
@@ -29,6 +32,7 @@
     "@types/react-dom": "19.2.3",
     "esbuild": "0.28.2",
     "tsx": "4.22.1",
-    "typescript": "5.9.3"
+    "typescript": "5.9.3",
+    "@types/three": "0.188.0"
   }
 }

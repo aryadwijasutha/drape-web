@@ -109,7 +109,7 @@ function Wishlist({props,review}:{props:Props;review:(item:Piece)=>void}){
   const {owned,data,section,samples,saved}=props
   const rows=useMemo(()=>{
     const prefs=preferences([...owned,...samples],data,section,"Top picks")
-    return data.wishes.filter(w=>sectionOf(w.item)===section).map(w=>({...w,check:rank([...owned,w.item],all,w.item.id,saved,0,prefs)}))
+    return data.wishes.map(w=>({...w,check:rank([...owned,w.item],all,w.item.id,saved,0,prefs)}))
       .sort((a,b)=>order[a.priority]-order[b.priority]||b.check.total-a.check.total)
   },[owned,data,section,samples,saved])
   if(!rows.length)return <p className="insight-empty">Your wishlist is empty. Check an item, then choose Save to wishlist.</p>
@@ -142,10 +142,10 @@ export function Shopping(props:Props){
   const brands=records.filter((p,i)=>records.findIndex(q=>q.brand?.trim().toLowerCase()===p.brand?.trim().toLowerCase()&&p.kind===q.kind)===i)
   return <div className="shopping">
     <div className="heading"><div><h1>Shopping assistant<Rays/></h1>
-      <p className="sub">Check a potential purchase against your {props.section.toLowerCase()}’s wardrobe.</p></div>
+      <p className="sub">Check a potential purchase against your wardrobe.</p></div>
       {(candidate||seed)&&tab==="Check an item"&&<button className="btn outline" disabled={props.busy} onClick={()=>begin()}><ShoppingBag size={17}/>Check another</button>}
     </div>
-    <div className="tool-bar"><div className="tool-tabs">{tabs.map(t=><button key={t} aria-pressed={tab===t} disabled={props.busy} onClick={()=>change(t)}>{t}{t==="Wishlist"?" ("+props.data.wishes.filter(w=>sectionOf(w.item)===props.section).length+")":""}</button>)}</div></div>
+    <div className="tool-bar"><div className="tool-tabs">{tabs.map(t=><button key={t} aria-pressed={tab===t} disabled={props.busy} onClick={()=>change(t)}>{t}{t==="Wishlist"?" ("+props.data.wishes.length+")":""}</button>)}</div></div>
     <div hidden={!!candidate||tab!=="Check an item"} className="shop-form">
       <EditItem key={version} piece={seed} section={props.section} pieces={props.owned} profiles={props.profiles} shopping submit={review} remove={()=>{}} busy={props.busy} affected={false}/>
     </div>

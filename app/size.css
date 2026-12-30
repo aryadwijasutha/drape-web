@@ -99,3 +99,14 @@
   .summary-scope{gap:10px}
   .manual-grid{gap:11px}
 }
+.measure-field select{width:100%;min-width:0;border:1px solid #dcdde5;background:#fff;border-radius:11px;padding:0 10px;height:45px;color:var(--ink);font-size:1rem}
+.fit-basis{font-size:.91rem;line-height:1.45;background:#f0f3ff;color:#394d88;padding:10px 12px;border-radius:11px}
+
+.width-mode{margin:8px 0 12px;min-width:0}
+.width-mode .segments{display:flex;max-width:360px}
+.width-mode .segments button{flex:1;min-height:41px;font-size:.9rem;padding-inline:8px;white-space:normal}
+.width-mode p,.manual-size .width-mode p{margin:7px 0;font-size:.86rem;font-weight:450;line-height:1.45;color:#545766}
+.width-mode p[role=alert]{color:#aa1e33}
+.width-result,.field .width-result{display:block;font-weight:550;font-size:.795rem;line-height:1.35;color:#274fb7}
+.batch-cm .width-mode .segments{flex-wrap:wrap}
+.batch-cm .width-mode .segments button{font-size:.84rem;min-width:min(100%,106px)}

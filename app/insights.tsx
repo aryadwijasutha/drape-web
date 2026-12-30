@@ -3,6 +3,7 @@ import {useMemo,useState} from "react"
 import {Check,LockKeyhole,X,Ruler,Heart,CalendarDays,Layers,Coins,History} from "lucide-react"
 import {type Piece,type Section,palette,type Color} from "./catalog"
 import {type Measurements} from "./measure"
+import type {UsualSizes} from "./sizing"
 import {type Aesthetic,aesthetics,themes,prettyDay,wearInfo,fitReport,rupiah,type Personal} from "./personal"
 import {Modal,PieceImage,Collection} from "./ui"
 import {versatility} from "./style"
@@ -10,7 +11,7 @@ import {versatility} from "./style"
 export function StyleEditor({styles,section,save,close,busy}:{styles:Aesthetic[];section:Section;save:(s:Aesthetic[])=>void;close:()=>void;busy:boolean}){
   const [choice,set]=useState(styles)
   return <Modal wide close={close} title="Style profile"><div className="inset">
-    <h2>Style profile</h2><p className="muted">Pick up to three styles for your {section.toLowerCase()}’s wardrobe. Matches and shopping suggestions will favor these styles.</p>
+    <h2>Style profile</h2><p className="muted">Pick up to three styles for your {section==="Men"?"male":"female"} avatar. Matches and shopping suggestions will favor these styles.</p>
     <div className="taste-grid">{aesthetics.map(s=>{
       const active=choice.includes(s)
       return <button key={s} disabled={!active&&choice.length>=3} aria-pressed={active} onClick={()=>set(active?choice.filter(x=>x!==s):[...choice,s])}>
@@ -40,8 +41,8 @@ export function LockEditor({items,chosen,change,close}:{items:Piece[];chosen:Pie
     <Collection items={items} mini mixed choose={toggle} selected={selected.map(p=>p.id)}/>
   </div></Modal>
 }
-export function FitNote({p,body,compact=false}:{p:Piece;body?:Measurements;compact?:boolean}){
-  const report=fitReport(p,body)
+export function FitNote({p,body,usual,compact=false}:{p:Piece;usual?:UsualSizes;body?:Measurements;compact?:boolean}){
+  const report=fitReport(p,body,usual)
   if(!report&&(p.sample&&!p.garment&&!p.brand||["Shoes","Accessories"].includes(p.group)))return null
   if(!report&&compact)return null
   return <div className={"fit-report"+(!report?" incomplete":report.caution?" caution":"")}>
@@ -86,7 +87,7 @@ export function Insights({items,choose,data}:{items:Piece[];choose:(p:Piece)=>vo
     tab==="Cost per wear"?rows.filter(r=>r.cost!==undefined).sort((a,b)=>a.cost!-b.cost!):
     rows.filter(r=>r.partners).sort((a,b)=>b.partners-a.partners)
   const help={
-    "Most versatile":"Ranked by how many other pieces work with each item in strong combinations across occasions. Paused items are excluded.",
+    "Most versatile":"Ranked by how many other pieces work with each item in strong combinations across occasions. Unavailable items are excluded.",
     "Most worn":"Each outfit marked worn in Calendar counts once for every piece in it.",
     "Least worn":"Unworn pieces come first, followed by the lowest wear counts and oldest wear dates.",
     "Favorites":"Tap a heart on a piece to keep it here and give it a boost in Mix & Match.",

@@ -1,3 +1,5 @@
+import {accessoryFit} from "./accessory-size"
+import {shoeFit} from "./shoe-size"
 import {sectionOf, type Group, type Piece, type Section} from "./catalog"
 import type {Measurements} from "./measure"
 
@@ -9,7 +11,7 @@ export const dimensionsCm={
 export type Dimension=keyof typeof dimensionsCm
 export type Garment=Partial<Record<Dimension,number>>
 export type SizeFields={brand?:string;size?:string;garment?:Garment}
-export type SizeInput=Partial<Record<Dimension,string>>
+export type SizeInput=Partial<Record<Dimension,string>>&{flatWidths?:true}
 export type SizeKey=Pick<Piece,"kind"|"section"|"group"|"size"|"brand">
 
 export function measuresFor(group:Group,kind:string):Dimension[]{
@@ -29,14 +31,101 @@ export function sizeLabel(label=""){
   if(upper==="XXXL")return "3XL"
   return letters.includes(upper)?upper:value
 }
+export type UsualSizes={usualTop?:string;usualBottom?:string}
+type Sized=SizeKey&Pick<Piece,"garment">
+export function clothingSize(item:Pick<Piece,"group">){
+  return item.group!=="Shoes"&&item.group!=="Accessories"
+}
+export function jeansSize(item:Sized){
+  if(item.group!=="Bottoms"||!item.size)return
+  // W/L labels denote inches. Leave unqualified numbers alone (EU, US, etc).
+  const match=/^W\s*(\d{2})(?:\s*(?:L|[x×/])\s*(\d{2}))?$/i.exec(item.size.trim())
+  if(!match||+match[1]<20||+match[1]>66||match[2]&&(+match[2]<20||+match[2]>44))return
+  return {waist:+match[1]*2.54,inseam:match[2]?+match[2]*2.54:undefined}
+}
+export function sizeReference(item:Sized,usual?:UsualSizes,body?:Measurements){
+  const lower=item.group==="Bottoms",field=lower?"waistCm":"chestCm"
+  const given=sizeLabel(lower?usual?.usualBottom:usual?.usualTop)
+  if(letters.includes(given))return {base:given,source:"your usual "+given,assumed:false}
+  const n=body?.[field]
+  if(n){
+    const chart=chartFor(item.brand,sectionOf(item),item.group)
+    const row=chart?.rows.find(r=>r.ranges.some(v=>v.field===field&&n>=v.min&&n<v.max))
+    if(row)return {base:row.label,source:row.label+" from the brand’s body chart",assumed:false}
+  }
+  return {base:"M",source:"an M reference",assumed:true}
+}
+export function labelFit(item:Sized,usual?:UsualSizes,body?:Measurements){
+  if(!item.kind||!clothingSize(item))return
+  const lower=item.group==="Bottoms",field=lower?"waistCm":"chestCm"
+  if(item.garment?.[field]&&body?.[field])return
+  const size=sizeLabel(item.size)
+  if(!letters.includes(size))return
+  const ref=sizeReference(item,usual,body)
+  const steps=letters.indexOf(size)-letters.indexOf(ref.base)
+  const description=ref.assumed?(steps<0?"Closer cut":steps>0?"Roomier cut":"Reference size"):
+    steps<0?"Closer than usual":steps>0?"Roomier than usual":"Your usual label"
+  return {...ref,steps,description,detail:size+" compared with "+ref.source+" for "+(lower?"bottoms":"tops")}
+}
+export function fitBasis(item:Sized,usual?:UsualSizes,body?:Measurements){
+  if(!item.kind||!item.size?.trim()&&!item.garment)return ""
+  if(item.group==="Shoes")return shoeFit(item.garment,body).note
+  if(item.group==="Accessories")return accessoryFit(item.kind,item.garment)?.note??"Size is recorded for reference."
+  const lower=item.group==="Bottoms"
+  const key=lower?"waistCm":"chestCm"
+  const unit=lower?"waist":"chest"
+  const garment=item.garment?.[key],person=body?.[key]
+  if(garment&&person){
+    const delta=Math.round((garment-person)*100)/100
+    return "Measured fit · "+(delta>0?"+":"")+delta+" cm at the "+unit+". These measurements take priority over the label."
+  }
+  if(garment&&!person)return "The preview uses a drawing reference for the "+unit+". Add your "+unit+" in Body & sizes for a personal comparison."
+  const relative=labelFit(item,usual,body)
+  if(relative)return "Estimated fit · "+relative.description+". "+relative.detail+"."+(relative.assumed?" Set your usual size in Body & sizes for a personal comparison.":"")
+  if(jeansSize(item))return "Estimated from the W/L label in inches. Garment measurements take priority."
+  if(item.garment){
+    const partial=(["shouldersCm","waistCm","hipsCm"] as const).find(k=>item.garment?.[k]&&!body?.[k])
+    if(partial)return "The preview uses a drawing reference for "+dimensionsCm[partial].toLowerCase()+". Add your measurement in Body & sizes to compare."
+    return "The preview uses your garment measurements where the cut allows. Styling can change how much is visible."
+  }
+  return "For a width preview, enter the garment’s "+unit+" measurement."
+}
 export const brandKey=(s="")=>s.trim().toLowerCase().replace(/\s+/g," ")
+export const isGirth=(key:Dimension)=>key==="chestCm"||key==="waistCm"||key==="hipsCm"
+export const widthName=(key:Dimension,flat?:boolean)=>flat&&isGirth(key)?
+  key==="chestCm"?"Chest width":key==="waistCm"?"Waist width":"Hip width":dimensionsCm[key]
+
+// The three full circumferences stay canonical. A half width may have a
+// third decimal ending in 5 when switching from an odd hundredth.
+export function parseMeasure(input:string,flat=false){
+  const clean=input.trim().replace(",",".")
+  if(!(flat?/^\d+(?:\.\d{1,2}5?)?$/:/^\d+(?:\.\d{1,2})?$/).test(clean))return
+  const n=Number(clean)*(flat?2:1)
+  if(n<=0||n>400)return
+  return Math.round(n*100)/100
+}
+// Convert all prior widths, including fields momentarily hidden by a
+// category change. Never reinterpret an invalid half-width as a full one.
+export function switchWidths(raw:SizeInput){
+  const next:SizeInput={...raw}
+  for(const k of ["chestCm","waistCm","hipsCm"] as const){
+    if(!raw[k]?.trim())continue
+    const cm=parseMeasure(raw[k]!,!!raw.flatWidths)
+    if(cm===undefined)return
+    next[k]=String(raw.flatWidths?cm:cm/2)
+  }
+  if(raw.flatWidths)delete next.flatWidths
+  else next.flatWidths=true
+  return next
+}
+
 export function parseCm(raw:SizeInput,group:Group,kind:string){
   const garment:Garment={},errors:Dimension[]=[]
   for(const key of measuresFor(group,kind)){
     const input=raw[key]?.trim()
     if(!input)continue
-    const value=Number(input.replace(",","."))
-    if(!/^\d+(?:[.,]\d{1,2})?$/.test(input)||value<=0||value>400)errors.push(key)
+    const value=parseMeasure(input,!!raw.flatWidths&&isGirth(key))
+    if(value===undefined)errors.push(key)
     else garment[key]=value
   }
   return {garment:Object.keys(garment).length?garment:undefined,errors}

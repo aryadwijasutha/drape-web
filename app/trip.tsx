@@ -1,4 +1,5 @@
 "use client"
+import {availableForMatching} from "./catalog"
 import {useState,useEffect,useMemo} from "react"
 import {Archive,CalendarPlus,Check,ChevronDown,Copy,Luggage,Plus,Shuffle,Trash2,X} from "lucide-react"
 import {all,occasions,type Focus,type Piece,type Saved,type Section} from "./catalog"
@@ -87,7 +88,7 @@ export function Trip({section,stock,items,history,saved,myLooks,data,busy,commit
     </div>}
     <div className="trip-setup">
       <label className="field">Trip name<input maxLength={30} placeholder="Weekend away" value={name} onChange={e=>change({name:e.target.value})}/></label>
-      <label className="field">Departure<input type="date" min="1900-01-01" max="9999-12-17" value={day} onChange={e=>change({day:e.target.value})}/></label>
+      <label className="field">Departure<input type="date" aria-invalid={!dates} min="1900-01-01" max="9999-12-17" value={day} onChange={e=>change({day:e.target.value})}/></label>
       <label className="field">Duration<span className="select"><select aria-label="Duration" value={duration} onChange={e=>change({days:Array.from({length:Number(e.target.value)},(_,i)=>days[i]??[slot(0,goals[0])])})}>{Array.from({length:14},(_,i)=><option key={i} value={i+1}>{i+1} {i?"days":"day"}</option>)}</select><ChevronDown size={16}/></span></label>
       <label className="field">Set all outfits{choose(goals.every(g=>g===goals[0])?goals[0]:"Mixed","Trip occasion",goal=>rebuild({},goal))}</label>
     </div>
@@ -105,7 +106,9 @@ export function Trip({section,stock,items,history,saved,myLooks,data,busy,commit
       {booked?<button className="btn primary" onClick={()=>load(copyTrip({...form,days}))}>Reuse on new dates</button>:<button className="btn primary" disabled={blocked} onClick={()=>save(true)}><CalendarPlus size={17}/>Plan in calendar</button>}</div>
     </div>
     {booked&&<p className="travel-warning">Updating this packing list leaves scheduled outfits unchanged. <button className="text" onClick={()=>calendar(day,{id:form.id!,name:old?.name||name})}>Manage scheduled outfits</button></p>}
-    {invalid>0&&<p className="travel-warning">Check {invalid} {invalid===1?"outfit":"outfits"} below. A piece may be missing or paused. Swap the look or change its occasion.</p>}
+    {!dates&&<p className="travel-warning" role="alert">Choose a valid departure date before saving your trip.</p>}
+    {missing.some(id=>extras.includes(id))&&<p className="travel-warning" role="alert">Remove unavailable spares from the packing list to save this trip.</p>}
+    {invalid>0&&<p className="travel-warning" role="status">Check {invalid} {invalid===1?"outfit":"outfits"} below. A piece may be missing or unavailable for packing. Swap the look or change its occasion.</p>}
     <div className="trip-grid"><div>
       {days.map((row,i)=><section className="day-plan" key={i}>
         <div className="plan-line"><h3>Day {i+1} <span>{dates&&prettyDay(tripDate(day,i))}</span></h3>
@@ -150,9 +153,10 @@ export function Trip({section,stock,items,history,saved,myLooks,data,busy,commit
       </div>)}
       {missing.filter(id=>extras.includes(id)).map(id=><button className="text delete" key={id} onClick={()=>change({extras:extras.filter(x=>x!==id)})}>Remove unavailable spare</button>)}
       {extras.length<30&&<span className="select spare-select"><select aria-label="Add spare piece" value="" onChange={e=>change({extras:[...extras,e.target.value]})}>
-        <option value="" disabled>Add a spare piece</option>{stock.filter(p=>!p.unavailable&&!pieces.some(q=>q.id===p.id)).map(p=><option key={p.id} value={p.id}>{p.name}</option>)}
+        <option value="" disabled>Add a spare piece</option>{stock.filter(p=>availableForMatching(p)&&!pieces.some(q=>q.id===p.id)).map(p=><option key={p.id} value={p.id}>{p.name}</option>)}
       </select><ChevronDown size={16}/></span>}
       {repeated.length>0&&<p className="travel-warning">Plan a wash or rewear for {repeated.map(p=>p.name).join(", ")}. Add a spare or choose another outfit if needed.</p>}
+      {blocked&&!busy&&<p className="travel-warning" role="status">{!dates?"Check the departure date.":invalid?"Replace incomplete outfits above to save the list.":"Remove unavailable spares to save the list."}</p>}
       <button className="text save-list" disabled={blocked} onClick={()=>save()}><Check size={16}/>Save packing list</button>
     </aside></div>
   </div>

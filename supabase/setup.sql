@@ -1,4 +1,4 @@
--- Drape Web 4.0. Run in Supabase SQL Editor as the project owner.
+-- Drape Web 4.3. Run in Supabase SQL Editor as the project owner.
 -- Rerunnable. On first install, registration stays closed until Step 2.
 -- Do not expose drape_private in the Data API.
 begin;
@@ -89,10 +89,15 @@ begin
   end if;
 end $$;
 
+-- Only the owner with a verified second factor can see users or change access.
+create or replace function drape_private.admin_ready() returns boolean
+language sql stable security definer set search_path='' as $$
+  select drape_private.access_state()='owner' and coalesce(auth.jwt()->>'aal','')='aal2'
+$$;
 create or replace function drape_private.panel(tab text, term text, page_no integer) returns jsonb
 language plpgsql stable security definer set search_path='' as $$
 begin
-  if drape_private.access_state()<>'owner' then raise insufficient_privilege; end if;
+  if not drape_private.admin_ready() then raise insufficient_privilege; end if;
   if tab not in ('all','pending','approved','declined','suspended') or length(term)>254
      or page_no not between 0 and 100000 then raise exception 'Invalid filter'; end if;
   return (with filtered as (
@@ -119,7 +124,7 @@ create or replace function drape_private.decide(person uuid, choice text, expect
 language plpgsql security definer set search_path='' as $$
 declare prior text;
 begin
-  if drape_private.access_state()<>'owner' then raise insufficient_privilege; end if;
+  if not drape_private.admin_ready() then raise insufficient_privilege; end if;
   if person is null then
     select mode into prior from drape_private.settings where version=expected for update;
     if prior is null or choice is null or choice not in ('closed','review','open') or prior=choice then return false; end if;
@@ -198,6 +203,38 @@ insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_typ
 values ('drape-photos', 'drape-photos', false, 4000000, array['image/webp'])
 on conflict (id) do update set public=false, file_size_limit=4000000, allowed_mime_types=array['image/webp'];
 
+-- A soft pilot quota plus a reservation window. Count storage paths as
+-- well as items so interrupted uploads cannot grow without bound.
+create table if not exists drape_private.photo_limits(
+  member uuid primary key references auth.users(id) on delete cascade,
+  started timestamptz not null, used integer not null
+);
+alter table drape_private.photo_limits enable row level security;
+revoke all on drape_private.photo_limits from public,anon,authenticated;
+create or replace function drape_private.photo_room() returns boolean
+language sql stable security definer set search_path='' as $$
+  select count(*)<1000 from (select 1 from storage.objects where bucket_id='drape-photos'
+    and name like (auth.uid()::text||'/%') limit 1000) own
+$$;
+create or replace function drape_private.reserve_upload() returns text
+language plpgsql security definer set search_path='' as $$
+declare t timestamptz:=clock_timestamp();
+begin
+  if drape_private.access_state() not in ('owner','approved') then return 'inactive'; end if;
+  if not drape_private.photo_room() then return 'quota'; end if;
+  insert into drape_private.photo_limits as q values(auth.uid(),t,1)
+  on conflict(member) do update set
+    started=case when q.started<=t-interval '1 minute' then t else q.started end,
+    used=case when q.started<=t-interval '1 minute' then 1 else q.used+1 end
+    where q.used<60 or q.started<=t-interval '1 minute';
+  if found then return 'ok'; end if;
+  return 'limit';
+end $$;
+create or replace function public.drape_reserve_upload() returns text language sql security invoker set search_path=''
+ as $$ select drape_private.reserve_upload() $$;
+revoke all on function drape_private.photo_room(),drape_private.reserve_upload(),public.drape_reserve_upload() from public,anon,authenticated;
+grant execute on function drape_private.photo_room(),drape_private.reserve_upload(),public.drape_reserve_upload() to authenticated;
+
 drop policy if exists drape_photo_read on storage.objects;
 drop policy if exists drape_photo_add on storage.objects;
 drop policy if exists drape_photo_remove on storage.objects;
@@ -205,7 +242,156 @@ create policy drape_photo_read on storage.objects for select to authenticated
   using (bucket_id='drape-photos' and (select drape_private.access_state()) in ('approved','owner') and (storage.foldername(name))[1]=(select auth.uid())::text);
 create policy drape_photo_add on storage.objects for insert to authenticated
   with check (bucket_id='drape-photos' and (select drape_private.access_state()) in ('approved','owner') and (storage.foldername(name))[1]=(select auth.uid())::text
-              and name ~ '^[a-f0-9-]{36}/[a-f0-9-]{36}[.]webp$');
+              and (select drape_private.photo_room()) and name ~ '^[a-f0-9-]{36}/[a-f0-9-]{36}[.]webp$');
 create policy drape_photo_remove on storage.objects for delete to authenticated
   using (bucket_id='drape-photos' and (select drape_private.access_state()) in ('approved','owner') and (storage.foldername(name))[1]=(select auth.uid())::text);
+
+-- 4.3 daily usage. Only coarse flags and login counts. No wardrobe payloads.
+create table if not exists drape_private.member_days(
+  day date not null, member uuid not null references auth.users(id) on delete cascade,
+  logins int not null default 0, actions text[] not null default '{}',
+  primary key(day,member)
+);
+create table if not exists drape_private.seen_logins(
+  session_digest bytea primary key, day date not null,
+  member uuid not null references auth.users(id) on delete cascade
+);
+create table if not exists drape_private.service_days(
+  day date primary key, failures int not null default 0, throttled int not null default 0
+);
+create table if not exists drape_private.service_config(
+  singleton boolean primary key default true check(singleton),
+  started date not null default (now() at time zone 'Asia/Jakarta')::date,
+  guard_hash bytea, guard_start date
+);
+insert into drape_private.service_config(singleton) values(true) on conflict do nothing;
+create table if not exists drape_private.mail_limits(
+  alias text primary key, started timestamptz not null, used integer not null
+);
+create index if not exists drape_expire_mail on drape_private.mail_limits(started);
+alter table drape_private.member_days enable row level security;
+alter table drape_private.seen_logins enable row level security;
+alter table drape_private.service_days enable row level security;
+alter table drape_private.service_config enable row level security;
+alter table drape_private.mail_limits enable row level security;
+revoke all on all tables in schema drape_private from public,anon,authenticated;
+
+create or replace function drape_private.prune_usage() returns void
+language plpgsql set search_path='' as $$
+declare today date:=(now() at time zone 'Asia/Jakarta')::date;
+begin
+  delete from drape_private.seen_logins where day<today-29;
+  delete from drape_private.member_days where day<today-29;
+  delete from drape_private.service_days where day<today-29;
+  delete from drape_private.mail_limits where started<now()-interval '15 minutes';
+end $$;
+revoke all on function drape_private.prune_usage() from public,anon,authenticated;
+
+create or replace function drape_private.activity(kind text) returns boolean
+language plpgsql security definer set search_path='' as $$
+declare
+  today date:=(now() at time zone 'Asia/Jakarta')::date;
+  person uuid:=auth.uid();
+  sid text:=auth.jwt()->>'session_id';
+begin
+  if drape_private.access_state()<>'approved' or kind is null then return false; end if;
+  perform drape_private.prune_usage();
+  if kind='login' then
+    if nullif(sid,'') is null or not coalesce((auth.jwt()->'amr') @> '[{"method":"password"}]'::jsonb,false) then return false; end if;
+    insert into drape_private.seen_logins values(sha256(convert_to(sid,'UTF8')),today,person)
+      on conflict do nothing;
+    if not found then return true; end if;
+    insert into drape_private.member_days as d(day,member,logins) values(today,person,1)
+      on conflict(day,member) do update set logins=d.logins+1;
+  elsif kind in ('add','edit','save','plan','wear','owned_save','owned_plan','owned_wear') then
+    insert into drape_private.member_days as d(day,member,actions) values(today,person,array[kind])
+      on conflict(day,member) do update set actions=array_append(d.actions,kind)
+      where not kind=any(d.actions);
+  else return false;
+  end if;
+  return true;
+end $$;
+
+-- Optional server-only write capability. The mail counter takes a keyed
+-- pseudonym from the Next.js service, never an email address or a password.
+create or replace function drape_private.guard(proof text, operation text, bucket text) returns boolean
+language plpgsql security definer set search_path='' as $$
+declare
+  t timestamptz:=clock_timestamp();
+  today date:=(t at time zone 'Asia/Jakarta')::date;
+  cap int;
+begin
+  if not exists(select 1 from drape_private.service_config where guard_hash=sha256(convert_to(proof,'UTF8')))
+    then raise insufficient_privilege; end if;
+  if operation='probe' then return true; end if;
+  perform drape_private.prune_usage();
+  if operation in ('failed','throttled') then
+    insert into drape_private.service_days as d(day,failures,throttled) values(today,(operation='failed')::int,(operation='throttled')::int)
+      on conflict(day) do update set failures=d.failures+excluded.failures,throttled=d.throttled+excluded.throttled;
+    return true;
+  end if;
+  cap:=case operation when 'mail' then 4 when 'login' then 12 when 'code' then 10 end;
+  if cap is null or bucket is null or bucket !~ '^[0-9a-f]{64}$' then return false; end if;
+  insert into drape_private.mail_limits as q(alias,started,used) values(operation||bucket,t,1)
+  on conflict(alias) do update set
+    started=case when q.started<=t-interval '15 minutes' then t else q.started end,
+    used=case when q.started<=t-interval '15 minutes' then 1 else q.used+1 end
+    where q.used<cap or q.started<=t-interval '15 minutes';
+  return found;
+end $$;
+
+create or replace function drape_private.usage_report() returns jsonb
+language plpgsql security definer set search_path='' as $$
+declare today date:=(now() at time zone 'Asia/Jakarta')::date;
+begin
+  if not drape_private.admin_ready() then raise insufficient_privilege; end if;
+  perform drape_private.prune_usage();
+  return (with
+    days as (select today-i as day from generate_series(0,29) as i),
+    members as (
+      select d.*,cardinality(actions)>0 as active,
+        actions && array['owned_save','owned_plan','owned_wear'] as owned
+      from drape_private.member_days d where day between today-29 and today
+    ),
+    daily as (
+      select days.day, count(*) filter(where active) as active,
+        coalesce(sum(logins),0) as logins,count(*) filter(where logins>0) as people,
+        count(*) filter(where owned) as outfits
+      from days left join members using(day) group by days.day
+    )
+    select jsonb_build_object(
+      'today',today,'started',s.started,'guardStart',s.guard_start,
+      'weekly',(select count(distinct member) from members where active and day>=today-6),
+      'monthly',(select count(distinct member) from members where active),
+      'outfits',(select count(distinct member) from members where owned and day>=today-6),
+      'approved',(select count(*) from drape_private.members where status='approved'),
+      'pending',(select count(*) from drape_private.members where status='pending'),
+      'features',(select jsonb_build_object(
+        'add',count(distinct member) filter(where 'add'=any(actions)),
+        'edit',count(distinct member) filter(where 'edit'=any(actions)),
+        'save',count(distinct member) filter(where actions && array['save','owned_save']),
+        'plan',count(distinct member) filter(where actions && array['plan','owned_plan']),
+        'wear',count(distinct member) filter(where actions && array['wear','owned_wear'])
+      ) from members where day>=today-6),
+      'days',(select jsonb_agg(jsonb_build_object(
+        'date',d.day,'active',d.active,'logins',d.logins,'people',d.people,'outfits',d.outfits,
+        'failures',coalesce(f.failures,0),'throttled',coalesce(f.throttled,0)
+      ) order by d.day) from daily d left join drape_private.service_days f using(day))
+    ) from drape_private.service_config s);
+end $$;
+
+create or replace function public.drape_admin_ready() returns boolean language sql security invoker stable set search_path=''
+ as $$ select drape_private.admin_ready() $$;
+create or replace function public.drape_activity(kind text) returns boolean language sql security invoker set search_path=''
+ as $$ select drape_private.activity(kind) $$;
+create or replace function public.drape_usage() returns jsonb language sql security invoker set search_path=''
+ as $$ select drape_private.usage_report() $$;
+create or replace function public.drape_guard(proof text, operation text, bucket text) returns boolean language sql security invoker set search_path=''
+ as $$ select drape_private.guard(proof,operation,bucket) $$;
+revoke all on function drape_private.admin_ready(),drape_private.activity(text),drape_private.usage_report(),
+  drape_private.guard(text,text,text),public.drape_admin_ready(),public.drape_activity(text),public.drape_usage(),public.drape_guard(text,text,text)
+  from public,anon,authenticated;
+grant execute on function drape_private.admin_ready(),drape_private.activity(text),drape_private.usage_report(),
+  public.drape_admin_ready(),public.drape_activity(text),public.drape_usage() to authenticated;
+grant execute on function drape_private.guard(text,text,text),public.drape_guard(text,text,text) to anon;
 commit;

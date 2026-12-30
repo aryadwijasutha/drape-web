@@ -1,3 +1,4 @@
+import {availableForMatching} from "./catalog"
 import {all,sectionOf,type Focus,type Piece,type Saved,type Section} from "./catalog"
 import {fresh,resolve,validSelection,type Draft} from "./closet"
 import {rank,type Look} from "./style"
@@ -22,7 +23,7 @@ export function snapshot(d:Draft):TripLook{
 export function validLook(look:TripLook|undefined,items:Piece[],section:Section){
   if(!look)return false
   const ps=resolve(look.ids,items,look.styling)
-  return ps.length===look.ids.length&&!ps.some(p=>p.unavailable)&&validSelection(ps,section)
+  return ps.length===look.ids.length&&ps.every(availableForMatching)&&validSelection(ps,section)
 }
 export function buildOptions(stock:Piece[],prefs:Preferences,saved:Saved[]){
   const cache=new Map<Focus,Look[]>()
@@ -65,7 +66,7 @@ export function luggage(days:Slot[][],extras:string[],items:Piece[],section:Sect
   const counts=new Map<string,number>()
   for(const s of days.flat())for(const id of s.look?.ids??[])counts.set(id,(counts.get(id)??0)+1)
   const ids=[...new Set([...counts.keys(),...extras])]
-  const pieces=resolve(ids,items).filter(p=>sectionOf(p)===section&&!p.unavailable)
+  const pieces=resolve(ids,items).filter(p=>availableForMatching(p))
   const missing=ids.filter(id=>!pieces.some(p=>p.id===id))
   const repeated=pieces.filter(p=>["Tops","One-pieces"].includes(p.group)&&(counts.get(p.id)??0)>1)
   return {pieces,missing,repeated,counts}
@@ -84,7 +85,7 @@ export function fromCalendar(entries:import("./personal").Entry[],section:Sectio
   const plans=new Map<string,TripSetup>()
   const ambiguous=new Set<string>()
   for(const e of entries){
-    if(e.section!==section||e.tripId)continue
+    if(e.tripId)continue
     const m=e.title.match(/^(.+) · Day ([1-9]|1[0-4]) · (.+)$/)
     if(!m)continue
     const i=Number(m[2])-1,day=tripDate(e.day,-i),key=day+"|"+m[1]

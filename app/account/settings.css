@@ -1,67 +1,67 @@
-.prefs{min-height:100svh;background:#f8f9fc}
-.prefs-wrap{max-width:1000px;margin:auto;width:90%}
-.prefs a{color:inherit;text-decoration:none}
-.prefs-head{display:flex;align-items:center;justify-content:space-between;min-height:78px}
-.prefs .text{font-weight:700;font-size:.94rem;min-height:40px;color:var(--blue)}
-.prefs-head .text{color:var(--ink)}
-.prefs .text:hover,.prefs-action:hover{color:#203cc5}
-.prefs h1{margin-bottom:28px;font-size:clamp(2.05rem,4.2vw,2.8rem)}
-.prefs-grid{display:grid;grid-template-columns:1.12fr 1fr;gap:24px;align-items:start}
-.prefs-card{background:white;padding:30px;border-radius:23px;border:1px solid var(--line);min-width:0;box-shadow:0 3px 9px #252a5e03}
-.prefs-card h2,.prefs-email span,.prefs-buttons,.prefs-photo,.prefs-card p[role=status]{display:flex;align-items:center;gap:10px}
-.prefs-card h2{font-size:1.38rem;letter-spacing:-.035em}
-.prefs-card h2 svg{color:var(--blue);width:23px}
-.prefs-card p{font-size:.91rem;line-height:1.5;color:#636571}
-.prefs-card p[role]{margin-top:16px}
-.prefs-card p[role=alert]{color:#b03735}
-.prefs-card p[role=status]{color:#126447;gap:6px}
-.prefs-photo{gap:18px;margin:26px 0}
-.prefs-photo>div:first-child{background:var(--soft);color:#304cd8;flex-shrink:0;width:84px;height:84px;display:grid;place-items:center;border-radius:50%;font-weight:700;letter-spacing:-.04em;font-size:1.7rem}
-.prefs-photo img{width:100%;height:100%;object-fit:cover;border-radius:50%}
-.prefs-photo .text{margin-right:14px;min-height:34px}
-.prefs-photo .prefs-remove{color:#a43d34}
-.prefs-photo p{font-size:.84rem}
-.prefs-card label,.prefs-card legend{display:block;font-size:.94rem;font-weight:700}
-.prefs-card input:not([type=radio]):not([hidden]){display:block;margin-top:8px;width:100%;border-radius:12px;border:1px solid #d8d9e1;min-height:48px;padding:10px 14px;font-size:1rem;font-weight:400}
-.prefs-card fieldset{padding:0;margin:23px 0 10px;border:none;min-width:0}
-.prefs-card legend{padding:0}
-.prefs-options{display:flex;background:var(--wash);padding:4px;border-radius:14px;gap:2px;margin-top:10px}
-.prefs-options label{flex:1;cursor:pointer;position:relative}
-.prefs-options label:first-child{flex:1.25}
-.prefs-options input{position:absolute;inset:0;opacity:0;cursor:pointer}
-.prefs-options span{display:grid;place-items:center;text-align:center;color:#515464;border-radius:11px;min-height:39px}
-.prefs-options input:checked+span{background:white;box-shadow:0 1px 5px #292e561a;color:#344fda}
-.prefs-options input:focus-visible+span{outline:3px solid #8597fd}
-.prefs-buttons{gap:19px;margin-top:26px;flex-wrap:wrap}
-.prefs-email{padding:18px 20px;border-radius:14px;background:#f4f6ff;margin:24px 0 16px;overflow-wrap:anywhere}
-.prefs-email span{font-weight:700;color:#354ecb;gap:6px;font-size:.85rem}
-.prefs-email b{display:block;margin:6px 0 2px;letter-spacing:-.02em}
-.prefs-action{width:100%;display:flex;align-items:center;gap:12px;text-align:left;font-weight:700;min-height:58px;letter-spacing:-.015em}
-.prefs-action+.prefs-action{border-top:1px solid var(--line)}
-.prefs-action svg{width:19px}
-.prefs-action svg+svg{margin-left:auto;color:var(--muted)}
-.prefs-confirm{padding-top:10px}
-.prefs-confirm>p{margin-top:7px}
-.prefs-confirm label{margin-top:15px}
-.prefs-confirm form>.text{margin-top:10px}
-.prefs .prefs-support{color:#595d71;margin-top:18px}
+.security{min-height:100svh;background:#f8f9fc}
+.security-wrap{max-width:1000px;margin:auto;width:90%}
+.security a{color:inherit;text-decoration:none}
+.security-head{display:flex;align-items:center;justify-content:space-between;min-height:78px}
+.security .text{font-weight:700;font-size:.94rem;min-height:40px;color:var(--blue)}
+.security-head .text{color:var(--ink)}
+.security .text:hover,.security-action:hover{color:#203cc5}
+.security h1{margin-bottom:28px;font-size:clamp(2.05rem,4.2vw,2.8rem)}
+.security-grid{display:grid;grid-template-columns:1.12fr 1fr;gap:24px;align-items:start}
+.security-card{background:white;padding:30px;border-radius:23px;border:1px solid var(--line);min-width:0;box-shadow:0 3px 9px #252a5e03}
+.security-card h2,.security-email span,.security-buttons,.security-photo,.security-card p[role=status]{display:flex;align-items:center;gap:10px}
+.security-card h2{font-size:1.38rem;letter-spacing:-.035em}
+.security-card h2 svg{color:var(--blue);width:23px}
+.security-card p{font-size:.91rem;line-height:1.5;color:#636571}
+.security-card p[role]{margin-top:16px}
+.security-card p[role=alert]{color:#b03735}
+.security-card p[role=status]{color:#126447;gap:6px}
+.security-photo{gap:18px;margin:26px 0}
+.security-photo>div:first-child{background:var(--soft);color:#304cd8;flex-shrink:0;width:84px;height:84px;display:grid;place-items:center;border-radius:50%;font-weight:700;letter-spacing:-.04em;font-size:1.7rem}
+.security-photo img{width:100%;height:100%;object-fit:cover;border-radius:50%}
+.security-photo .text{margin-right:14px;min-height:34px}
+.security-photo .security-remove{color:#a43d34}
+.security-photo p{font-size:.84rem}
+.security-card label,.security-card legend{display:block;font-size:.94rem;font-weight:700}
+.security-card input:not([type=radio]):not([hidden]){display:block;margin-top:8px;width:100%;border-radius:12px;border:1px solid #d8d9e1;min-height:48px;padding:10px 14px;font-size:1rem;font-weight:400}
+.security-card fieldset{padding:0;margin:23px 0 10px;border:none;min-width:0}
+.security-card legend{padding:0}
+.security-options{display:flex;background:var(--wash);padding:4px;border-radius:14px;gap:2px;margin-top:10px}
+.security-options label{flex:1;cursor:pointer;position:relative}
+.security-options label:first-child{flex:1.25}
+.security-options input{position:absolute;inset:0;opacity:0;cursor:pointer}
+.security-options span{display:grid;place-items:center;text-align:center;color:#515464;border-radius:11px;min-height:39px}
+.security-options input:checked+span{background:white;box-shadow:0 1px 5px #292e561a;color:#344fda}
+.security-options input:focus-visible+span{outline:3px solid #8597fd}
+.security-buttons{gap:19px;margin-top:26px;flex-wrap:wrap}
+.security-email{padding:18px 20px;border-radius:14px;background:#f4f6ff;margin:24px 0 16px;overflow-wrap:anywhere}
+.security-email span{font-weight:700;color:#354ecb;gap:6px;font-size:.85rem}
+.security-email b{display:block;margin:6px 0 2px;letter-spacing:-.02em}
+.security-action{width:100%;display:flex;align-items:center;gap:12px;text-align:left;font-weight:700;min-height:58px;letter-spacing:-.015em}
+.security-action+.security-action{border-top:1px solid var(--line)}
+.security-action svg{width:19px}
+.security-action svg+svg{margin-left:auto;color:var(--muted)}
+.security-confirm{padding-top:10px}
+.security-confirm>p{margin-top:7px}
+.security-confirm label{margin-top:15px}
+.security-confirm form>.text{margin-top:10px}
+.security .security-support{color:#595d71;margin-top:18px}
 @media(max-width:850px){
-  .prefs-grid{grid-template-columns:1fr;gap:18px}
-  .prefs-wrap{max-width:570px}
-  .prefs main{padding-top:30px}
-  .prefs-head{min-height:68px}
-  .prefs-card{padding:24px}
-  .prefs h1{margin-bottom:20px}
+  .security-grid{grid-template-columns:1fr;gap:18px}
+  .security-wrap{max-width:570px}
+  .security main{padding-top:30px}
+  .security-head{min-height:68px}
+  .security-card{padding:24px}
+  .security h1{margin-bottom:20px}
 }
 @media(max-width:480px){
-  .prefs-card{padding:20px 17px;border-radius:18px}
-  .prefs-photo{gap:12px;margin:20px 0}
-  .prefs-photo>div:first-child{width:66px;height:66px;font-size:1.4rem}
-  .prefs-photo .text{font-size:.87rem;margin-right:8px}
-  .prefs-photo p{font-size:.77rem}
-  .prefs-options label,.prefs-head .text{font-size:.86rem}
-  .prefs-head .brand{font-size:1.6rem;gap:5px}
-  .prefs-head .brand svg{width:30px}
-  .prefs-buttons{gap:12px}
-  .prefs-buttons .btn{padding-inline:16px}
+  .security-card{padding:20px 17px;border-radius:18px}
+  .security-photo{gap:12px;margin:20px 0}
+  .security-photo>div:first-child{width:66px;height:66px;font-size:1.4rem}
+  .security-photo .text{font-size:.87rem;margin-right:8px}
+  .security-photo p{font-size:.77rem}
+  .security-options label,.security-head .text{font-size:.86rem}
+  .security-head .brand{font-size:1.6rem;gap:5px}
+  .security-head .brand svg{width:30px}
+  .security-buttons{gap:12px}
+  .security-buttons .btn{padding-inline:16px}
 }

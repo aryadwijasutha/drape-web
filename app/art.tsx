@@ -30,7 +30,7 @@ function getAsset(key:string,sample:boolean,draw:boolean){
   })
 }
 export function useArt(p:Piece,draw:boolean){
-  const key=picture(p),sample=!!p.sample
+  const key=picture(p),sample=!!p.sample||!!key?.startsWith("blob:")
   const [result,set]=useState<Asset>()
   useEffect(()=>{
     let ignore=false

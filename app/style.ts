@@ -1,3 +1,7 @@
+import {accessoryBonus,footwearBonus,insulating} from "./accessory-pairing"
+import {socks} from "./extra-types"
+import {validSelection} from "./closet"
+import {availableForMatching} from "./catalog"
 import { type Piece, type Color, type Occasion, type Saved, type Focus, typeScore, all, occasions, validOutfit, sectionOf } from "./catalog"
 
 import {affinity,type Preferences} from "./personal"
@@ -135,36 +139,50 @@ export function restore(s:Saved,items:Piece[]){
   return result
 }
 export function rank(items:Piece[],focus:Focus,anchor:string|string[], favorites:Saved[],round:number,prefs:Preferences={}):{looks:Look[],more:boolean,total:number,partners:string[],options?:Look[]}{
+  const companions=prefs.completeWith??[]
   const allIds=typeof anchor==="string"?(anchor?[anchor]:[]):anchor
-  const pins=items.filter(p=>!p.unavailable&&allIds.includes(p.id))
+  const pins=items.filter(p=>availableForMatching(p)&&allIds.includes(p.id))
+  const pinnedExtras=pins.filter(p=>p.group==="Accessories").concat(companions)
+  const sock=pinnedExtras.find(p=>socks(p.kind))
   const locked=(g:Piece["group"])=>pins.find(p=>p.group===g)
   const separates=locked("Tops")||locked("Bottoms")
   const dressLock=locked("One-pieces")
+  if(companions.length&&(!locked("Accessories")||companions.some(p=>p.group!=="Accessories"||!items.includes(p)||!availableForMatching(p))||!validSelection([...pins,...companions],sectionOf(pins[0]))))
+    return {looks:[],more:false,total:0,partners:[]}
   if(pins.length!==allIds.length||new Set(pins.map(p=>p.group)).size!==pins.length||separates&&dressLock)
     return {looks:[],more:false,total:0,partners:[]}
-  const pool=items.filter(p=>!p.unavailable&&(!locked(p.group)||pins.includes(p))&&!(separates&&p.group==="One-pieces")&&!(dressLock&&["Tops","Bottoms"].includes(p.group)))
+  const pool=items.filter(p=>availableForMatching(p)&&(!locked(p.group)||pins.includes(p))&&!(separates&&p.group==="One-pieces")&&!(dressLock&&["Tops","Bottoms"].includes(p.group)))
   const pref=new Map(pool.map(p=>[p,affinity(p,prefs.styles??[])+(prefs.favorites?.includes(p.id)?3:0)+(prefs.bias?.(p)??0)]))
   const bump=(p:Piece)=>pref.get(p)||0
   const liked=new Set(favorites.flatMap(s=>s.ids))
   const candidates=new Map<string,{pieces:Piece[],rank:number,score:number,occasion:Occasion}>()
   const hasShoes=pool.some(x=>x.group==="Shoes")
   for (const o of focus===all?occasions:[focus]) {
-    if(pins.some(p=>typeScore(p,o)<3))continue
-    const get=(g:Piece["group"])=>pool.filter(x=>x.group===g&&typeScore(x,o)>=3)
+    if(pins.some(p=>typeScore(p,o)<3)||companions.some(p=>typeScore(p,o)<3))continue
+    const get=(g:Piece["group"])=>pool.filter(x=>x.group===g&&typeScore(x,o)>=3&&!(prefs.climate==="Hot"&&insulating(x)&&!pins.includes(x)))
       .sort((x,y)=>typeScore(y,o)-typeScore(x,o)||bump(y)-bump(x)||Number(liked.has(y.id))-Number(liked.has(x.id)))
     const tops=get("Tops"),bottoms=get("Bottoms"), shoes=get("Shoes"), acc=get("Accessories"),layers=get("Layers")
     if(hasShoes&&!shoes.length) continue
     const record=(pieces:Piece[],score:number)=>{
       if(score<77||pins.some(p=>!pieces.includes(p))||!validOutfit(pieces))return
+      if(companions.length){
+        const core=pieces.filter(p=>p.group!=="Accessories")
+        for(const accessory of companions){
+          score=Math.min(score,evaluate([...core,accessory],o))
+          if(score<77)return
+        }
+        pieces=pieces.concat(companions)
+      }
+      if(prefs.excluded?.size&&prefs.excluded.has(pieces.map(p=>p.id).sort().join("~")))return
       const main=pieces[0].group==="One-pieces"?1:2
       const key=pieces.slice(0,Math.max(2,main+Number(hasShoes))).map(p=>p.id).join("~")
       const versatility=focus===all ? occasions.filter(other=>pieces.every(p=>typeScore(p,other)>=3)).length*.8 : 0
-      const rank=score+(prefs.pair?.(pieces)??0)+pieces.reduce((v,p)=>v+bump(p),0)*.76+versatility+pieces.reduce((v,p)=>v+(liked.has(p.id)?0.45:0),0)+(pieces.some(p=>p.group==="Layers") ? 0.35 : 0)
+      const rank=score+(pinnedExtras.length?accessoryBonus(pinnedExtras,pieces):0)+(prefs.pair?.(pieces)??0)+pieces.reduce((v,p)=>v+bump(p),0)*.76+versatility+pieces.reduce((v,p)=>v+(liked.has(p.id)?0.45:0),0)+(pieces.some(p=>p.group==="Layers") ? 0.35 : 0)
       if((candidates.get(key)?.rank||0)<rank)candidates.set(key,{pieces,score,rank,occasion:o})
     }
     const accent=(xs:Piece[],t:Piece,b:Piece,group:"Shoes"|"Accessories")=>xs.map(p=>{
       const color=group==="Shoes"?colorCost(t.color,p.color)+colorCost(b.color,p.color):colorCost(b.color,p.color)
-      return {p, n:typeScore(p,o)*4+(preferred(t,o).includes(p.kind)?5:0)-color+(liked.has(p.id)?1:0)+bump(p)}
+      return {p, n:typeScore(p,o)*4+(group==="Shoes"?footwearBonus(sock,p):0)+(preferred(t,o).includes(p.kind)?5:0)-color+(liked.has(p.id)?1:0)+bump(p)}
     }).sort((x,y)=>y.n-x.n).map(q=>q.p)
     if(!separates)for(const dress of get("One-pieces")){
       const feet=hasShoes?accent(shoes,dress,dress,"Shoes").slice(0,4):[undefined]
@@ -234,13 +252,13 @@ export function rank(items:Piece[],focus:Focus,anchor:string|string[], favorites
 }
 
 // Count distinct compatible partners across strong core looks. Do not
-// count the same pairing twice for multiple occasions or mix sections.
+// count the same pairing twice for multiple occasions.
 export function versatility(items:Piece[],onlyId?:string){
   const pairs=new Map(items.map(p=>[p.id,new Set<string>()]))
-  for(const section of ["Men","Women"]){
-    const pool=items.filter(p=>sectionOf(p)===section&&!p.unavailable)
+  {
+    const pool=items.filter(p=>availableForMatching(p))
     const target=onlyId?pool.find(p=>p.id===onlyId):undefined
-    if(onlyId&&!target)continue
+    if(onlyId&&!target)return pairs
     const bottoms=pool.filter(p=>p.group==="Bottoms")
     const extras=pool.filter(p=>["Shoes","Accessories","Layers"].includes(p.group))
     const eligible=new Map(pool.map(p=>[p,occasions.filter(o=>typeScore(p,o)>=3)]))

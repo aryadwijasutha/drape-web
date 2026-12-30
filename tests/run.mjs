@@ -1,6 +1,12 @@
 import {spawnSync} from "node:child_process"
-import {readdirSync} from "node:fs"
-for(const file of readdirSync("tests").filter(name=>name!=="run.mjs"&&/\.(ts|mjs)$/.test(name)).sort()){
+// Deployment checks run against fixtures, never deployed accounts or live email.
+const files=[
+  "accounts.mjs","policies.mjs","image-link.mjs","navigation.mjs","beta-view.mjs",
+  "wayfinding.ts","guest.ts","preferences.ts","features.ts","personal.ts","calendar-actions.ts",
+  "sizing.ts","matching.ts","studio.ts","travel.ts","guided-types.ts","example-impact.ts","sculpt.ts","cut-engine.ts","after-add.ts"
+]
+for(const file of files){
  const child=spawnSync(process.execPath,["--import","tsx","tests/"+file],{stdio:"inherit"})
  if(child.status!==0)process.exit(child.status??1)
 }
+console.log("Release checks passed in",files.length,"files.")

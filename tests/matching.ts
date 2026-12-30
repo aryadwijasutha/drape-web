@@ -7,7 +7,7 @@ for (const group of Object.values(kinds)) {
 }
 let checks=0
 assert.equal(sectionOf(samples[0]),"Men")
-assert.equal(new Set([...samples,...women].map(p=>p.id)).size,48)
+assert.equal(new Set([...samples,...women].map(p=>p.id)).size,samples.length+women.length)
 for(const wardrobe of [samples,women])for (const o of [all,...occasions] as const) {
   for(const pin of ["",...wardrobe.map(x=>x.id)]) {
     for(const round of [0,1,2]){
@@ -39,8 +39,8 @@ assert(test([dress,heels]).length===1)
 assert(test([dress,women.find(p=>p.kind==="Handbag")!]).length===1)
 assert(test([dress,women.find(p=>p.kind==="Blazer")!]).length===1)
 assert(!test([dress]).length)
-assert(!test([dress,samples[0],samples[2]]).length)
-assert(!test([samples[0],women[1]]).length)
+assert(test([dress,samples[0],samples[2]]).every(l=>l.pieces.includes(dress)&&!l.pieces.includes(samples[0])))
+assert.equal(test([samples[0],women[1]]).length,1)
 assert.equal(test([]).length,0)
 assert.equal(test(small).length,1)
 assert.equal(test([small[0],{...small[1],unavailable:true}]).length,0)

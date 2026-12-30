@@ -1,0 +1,29 @@
+.new-piece,.first-match{
+  background:var(--pale,#f3f5ff);border:1px solid #d9dff8;border-radius:18px;display:flex;gap:12px;
+  align-items:center;padding:12px 14px;margin:0 0 20px;scroll-margin-top:92px
+}
+.new-piece .tiny{width:52px;height:52px;flex:none;background:white;border-radius:12px;overflow:hidden}
+.new-piece .tiny img{width:100%;height:100%;object-fit:contain}
+.new-piece-copy{flex:1;min-width:0}
+.new-piece-copy strong{display:block;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+.new-piece-copy small,.first-match span{display:block;color:#47506a;font-size:.87rem}
+.new-piece-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.new-piece-actions .btn,.new-piece .icon,.first-match button{min-height:44px}
+.new-piece .icon,.first-match button{min-width:44px;flex-shrink:0}
+.first-match{margin:14px 0 0;padding:5px 10px 5px 16px;justify-content:space-between}
+.first-match span{line-height:1.45}
+.first-match span svg{vertical-align:middle;margin:0 2px;color:#3d52bb}
+@media(max-width:700px){
+  .new-piece{display:grid;grid-template-columns:44px 1fr 44px;padding:10px 12px;gap:10px;margin-bottom:14px}
+  .new-piece .tiny{width:44px;height:44px}
+  .new-piece .icon{grid-row:1;grid-column:3}
+  .new-piece-actions{grid-column:1/-1}
+  .new-piece-actions .btn{flex:1 1 auto;justify-content:center;padding:8px 12px;font-size:.9rem}
+}
+@media(max-width:700px),(pointer:coarse){
+  .outfits .look .love.icon{width:44px;height:44px;top:8px;right:8px}
+  .first-match .text{min-height:44px;white-space:normal;text-align:left}
+}
+.new-piece .tiny>svg{max-width:100%;max-height:100%}
+
+.new-piece-actions .next-garment{font-size:.94rem;line-height:1.4;color:#47506a;margin-right:4px}

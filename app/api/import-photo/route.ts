@@ -1,3 +1,4 @@
+import {validPhoto} from "../../../lib/validate-photo"
 import {headers,locked,identity,sameSite,signedOut,reply} from "../../../lib/server"
 import {getPhoto,LinkError} from "../../../lib/image-link"
 
@@ -28,6 +29,7 @@ export async function POST(req:Request){
     }
     const address=new TextDecoder().decode(input.subarray(0,length)).trim()
     const {bytes,type}=await getPhoto(address,req.signal)
+    if(!await validPhoto(bytes,type))return reply({message:"Choose a readable still image up to 20 megapixels and 8,192 pixels per side."},422)
     return new Response(new Uint8Array(bytes),{headers:{...headers,"Content-Type":type,"X-Content-Type-Options":"nosniff","Content-Disposition":"attachment"}})
   }catch(e){
     return reply({message:e instanceof LinkError?e.message:"Couldn’t load this photo. Check the address or try another image host."},422)

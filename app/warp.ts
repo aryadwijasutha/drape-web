@@ -1,34 +1,98 @@
 import {clamp} from "./closet"
 import type {Raster} from "./silhouette"
 import type {Panel} from "./fit"
-type Span={l:number;r:number;gapL:number;gapR:number;midL:number;midR:number}
+type Span={l:number;r:number;gapL:number;gapR:number;midL:number;midR:number;leftEnd:number;rightStart:number}
 export type Surface={im:Raster;rows:Span[];start:number;end:number;core:[number,number]}
 export function surface(im:Raster):Surface{
   const {width:w,height:h,data:p}=im
   const rows:Span[]=[]
   let start=h,end=-1
   for(let y=0;y<h;y++){
-    let l=w,r=-1,last=-1,gapL=-1,gapR=-1,midL=0,midR=w-1
+    let l=w,r=-1,last=-1,gapL=-1,gapR=-1,midL=0,midR=w-1,leftEnd=-1,rightStart=w
     for(let x=0;x<w;x++){
       if(p[(y*w+x)*4+3]<100)continue
       l=Math.min(l,x);r=x
       if(last>=0&&x-last>1){
         if(last<w*.5&&x>=w*.5){gapL=last;gapR=x}
-        if(x<w*.49&&x-last>w*.012)midL=x
-        if(last>w*.51&&x-last>w*.012&&midR===w-1)midR=last
+        if(x<w*.49&&x-last>w*.012){midL=x;leftEnd=last}
+        if(last>w*.51&&x-last>w*.012&&midR===w-1){midR=last;rightStart=x}
       }
       last=x
     }
     if(r>=l){start=Math.min(y,start);end=y}
-    rows.push({l,r,gapL,gapR,midL:Math.max(l,midL),midR:Math.min(r,midR)})
+    rows.push({l,r,gapL,gapR,leftEnd,rightStart,midL:Math.max(l,midL),midR:Math.min(r,midR)})
   }
   if(end<start)throw Error("Empty cutout")
-  const basis=rows.slice(Math.floor(h*.58),Math.ceil(h*.86)).filter(a=>a.midR>a.midL)
+  const basis=rows.slice(start+Math.floor((end-start)*.58),start+Math.ceil((end-start+1)*.86)).filter(a=>a.midR>a.midL)
   const median=(a:number[],fallback:number)=>a.length?a.sort((a,b)=>a-b)[Math.floor(a.length/2)]:fallback
   const left=median(basis.map(a=>a.midL),.18*w),right=median(basis.map(a=>a.midR),.82*w)
   return {im,rows,start,end,core:right-left>.37*w?[left,right]:[.18*w,.82*w]}
 }
 const lerp=(x:number,y:number,t:number)=>x+t*(y-x)
+
+// Detect the sleeve run on each side independently. A rolled sleeve in
+// a long-shirt photo may end far above the bottom edge of the shirt.
+function sleeveRun(src:Surface,left:boolean,long:boolean){
+  const {start,end,rows,core,im}=src,h=end-start
+  const threshold=Math.max(1,im.width*.034)
+  let best=0,first=0,last=0,from=-1,until=-1
+  for(let y=start;y<=end;y++){
+    const r=rows[y]
+    const width=left?core[0]-r.l:r.r-core[1]
+    if(width<threshold||r.r<=r.l)continue
+    if(from<0||y-until>Math.max(2,h*.028))from=y
+    until=y
+    if(from>start+.38*h)continue
+    if(y-from>best){first=from;last=y;best=y-from}
+  }
+  if(h<10||best<h*.135)return long?[.11,.92]:[.115,.47]
+  const a=(first-start)/h,b=(last-start)/h
+  return [a+.04*(b-a),b-.025*(b-a)]
+}
+
+// The mask owns the silhouette. Interpolate source colors in premultiplied
+// alpha so transparent pixels, including white mattes, cannot tint a seam.
+function sample(im:Raster,out:Uint8ClampedArray,j:number,x:number,y:number,lo:number,hi:number){
+  const {width:w,height:h,data:p}=im
+  const x0=Math.floor(x),y0=Math.floor(y)
+  const fx=x-x0,fy=y-y0
+  const a=(y0*w+x0)*4,b=x0<hi?a+4:a,c=y0+1<h?a+w*4:a,d=c+b-a
+  const wa=(1-fy)*(1-fx)*p[a+3],wb=(1-fy)*fx*p[b+3]
+  const wc=fy*(1-fx)*p[c+3],wd=fy*fx*p[d+3]
+  const sum=wa+wb+wc+wd
+  if(sum>=90){
+    for(let k=0;k<3;k++)out[j+k]=(wa*p[a+k]+wb*p[b+k]+wc*p[c+k]+wd*p[d+k])/sum
+    return
+  }
+  // The center is transparent on some necklines. Stay on this panel,
+  // preferring an opaque neighbor over a color from the opposite sleeve.
+  const row=Math.round(y)*w,xm=Math.round(x)
+  let best=-1,alpha=0
+  for(let off=0;off<=hi-lo&&alpha<115;off++){
+    for(let sign=1;sign>=-1;sign-=2){
+      const ix=xm+off*sign
+      if(ix<lo||ix>hi)continue
+      const i=4*(row+ix)
+      if(p[i+3]>alpha){best=i;alpha=p[i+3]}
+    }
+  }
+  if(best<0&&(lo>0||hi<w-1)){
+    sample(im,out,j,x,Math.round(y),0,w-1)
+    return
+  }
+  if(best>=0)for(let k=0;k<3;k++)out[j+k]=p[best+k]
+}
+
+// Anchor the chest print at 35% of the pattern. Ease the remaining length
+// in at the yoke and hem. The bounded slope keeps the map monotonic even
+// for a long tunic, a crop top or an unusual aspect ratio.
+export function printY(v:number,scale:number){
+  const pivot=.35,rate=clamp(scale,.56,1.36)
+  const middle=(t:number)=>.014+.976*pivot+(t-pivot)*rate
+  return v<.145?lerp(.014,middle(.145),v/.145):
+    v>.66?lerp(middle(.66),.99,(v-.66)/.34):middle(v)
+}
+
 export function stretch(source:Surface,target:Raster,region:Panel["region"],mirror:boolean,long:boolean){
   const {im,rows,core,start,end}=source
   const dest=surface(target),sw=im.width,dw=target.width
@@ -36,19 +100,23 @@ export function stretch(source:Surface,target:Raster,region:Panel["region"],mirr
   const pivot=Math.floor(dw/2)
   const chest=dest.rows[Math.floor(lerp(dest.start,dest.end,.54))]
   const printWidth=Math.max(1,chest.r-chest.l)
+  const [shoulder,cuff]=sleeve?sleeveRun(source,mirror,long):[0,1]
+  const aspect=(core[1]-core[0])/printWidth*(dest.end-dest.start)/Math.max(1,end-start)
   for(let y=dest.start;y<=dest.end;y++){
     const row=dest.rows[y]
     if(row.r<row.l)continue
     const v=(y-dest.start)/Math.max(1,dest.end-dest.start)
     let sy=v
-    if(sleeve)sy=long?.11+.81*v:.115+.355*v
-    if(torso)sy=.014+.976*v
+    if(sleeve)sy=lerp(shoulder,cuff,v)
+    if(torso)sy=printY(v,aspect)
     if(region==="pants")sy=.01+v*.98
-    const iy=clamp(Math.round(lerp(start,end,sy)),start,end)
+    const fy=clamp(lerp(start,end,sy),start,end)
+    const iy=Math.round(fy)
     let sr=rows[iy]
     let yy=iy
-    for(let j=1;sr.r<=sr.l&&j<im.height;j++){
-      yy=iy+j<=end?iy+j:Math.max(start,iy-j)
+    for(let j=1;sr.r<sr.l&&j<im.height;j++){
+      if(iy+j<=end&&rows[iy+j].r>=rows[iy+j].l)yy=iy+j
+      else if(iy-j>=start&&rows[iy-j].r>=rows[iy-j].l)yy=iy-j
       sr=rows[yy]
     }
     if(sr.r<sr.l)continue
@@ -65,46 +133,69 @@ export function stretch(source:Surface,target:Raster,region:Panel["region"],mirr
         l=lerp(l,core[0],stable);r=lerp(r,core[1],stable)
       }
     }else if(sleeve){
-      if(mirror)r=sr.midL>sr.l+sw*.05?sr.midL-1:Math.min(sr.r,sr.l+sw*.145)
-      else l=sr.midR<sr.r-sw*.05?sr.midR+1:Math.max(sr.l,sr.r-sw*.145)
+      if(mirror)r=sr.leftEnd>=sr.l?sr.leftEnd:Math.min(sr.r,sr.l+sw*.145)
+      else l=sr.rightStart<=sr.r?sr.rightStart:Math.max(sr.l,sr.r-sw*.145)
     }else if(jacket){
       l=sr.midL;r=sr.midR
       if(mirror)r=sr.gapL>=0?sr.gapL:sw*.48
       else l=sr.gapR>=0?sr.gapR:sw*.52
       if(r<=l){l=sr.l;r=sr.r}
     }
+    // Keep both side seams monotonic as the waist tapers. The central
+    // print and its off-center details share one scale in both axes.
+    const width=Math.max(1,row.r-row.l),seam=Math.min(.36*printWidth,.37*width)
+    const band=clamp(Math.min(v-.09,.91-v)*10,0,1)
+    let lo=Math.max(sr.l,Math.ceil(l)),hi=Math.min(sr.r,Math.floor(r))
+    if(lo>hi){lo=sr.l;hi=sr.r}
     for(let x=row.l;x<=row.r;x++){
       const j=(y*dw+x)*4
       if(target.data[j+3]===0)continue
       const u=(x-row.l)/Math.max(1,row.r-row.l)
       let sx=lerp(l,r,u)
       if(torso&&v>.09&&v<.91){
-        // Let the side seams absorb the change in width so lettering and
-        // printed rectangles stay level even on a tapered torso.
-        const edge=clamp((.485-Math.abs(u-.5))*7,0,1)
-        const influence=edge*clamp(Math.min(v-.09,.91-v)*8,0,1)
-        const centered=lerp(core[0],core[1],.5+(x-(row.l+row.r)/2)/printWidth)
-        sx=lerp(sx,clamp(centered,core[0],core[1]),influence)
+        const dx=x-(row.l+row.r)/2
+        const pct=Math.abs(dx)<=seam?Math.abs(dx)/printWidth:
+          lerp(seam/printWidth,.5,(Math.abs(dx)-seam)/(width*.5-seam))
+        const centered=lerp(core[0],core[1],.5+Math.sign(dx)*pct)
+        sx=lerp(sx,centered,band)
       }
       if((region==="pants"||region==="dress")&&row.gapL>0&&v>.16){
         const splitL=sr.gapL>0?sr.gapL:Math.floor(sw*.49),splitR=sr.gapR>0?sr.gapR:Math.ceil(sw*.51)
         sx=x<pivot?lerp(sr.l,splitL,(x-row.l)/Math.max(1,row.gapL-row.l)):
           lerp(splitR,sr.r,(x-row.gapR)/Math.max(1,row.r-row.gapR))
       }
-      let ix=clamp(Math.round(sx),sr.l,sr.r)
-      // Fill transparent gaps between the photographed panels from the nearest
-      // valid fabric pixel. The curved destination outline owns transparency.
-      if(im.data[(yy*sw+ix)*4+3]<115){
-        for(let d=1;d<sw;d++){
-          if(ix+d<=sr.r&&im.data[(yy*sw+ix+d)*4+3]>=115){ix+=d;break}
-          if(ix-d>=sr.l&&im.data[(yy*sw+ix-d)*4+3]>=115){ix-=d;break}
-        }
-      }
-      const k=(yy*sw+ix)*4
-      target.data[j]=im.data[k];target.data[j+1]=im.data[k+1];target.data[j+2]=im.data[k+2]
+      const px=clamp(sx,lo,hi)
+      sample(im,target.data,j,px,yy===iy?fy:yy,lo,hi)
     }
   }
   return target
+}
+
+// Build a reusable print panel from the centre of a flat-lay. Projecting
+// the whole silhouette onto the spine would put both sleeves on the torso.
+// The supplied cutout remains unchanged for future adjustments.
+export function backTexture(im:Raster,target:Raster,onePiece:boolean,kind:string){
+  const {width:w,height:h,data}=im
+  let opaque=0,total=0
+  for(let i=3;i<data.length;i+=4*7){total++;if(data[i]>=128)opaque++}
+  if(!opaque)throw Error("Empty back cutout")
+  // Preserve the negative space of isolated artwork.
+  if(opaque/total<.36||w<8||h<8)return false
+  let body=im
+  if(onePiece&&h>w*1.48){
+    const proportion=["Maxi dress","Abaya","Evening dress","Jumpsuit"].includes(kind)?.31:kind==="Romper"?.48:.38
+    const height=Math.round(h*proportion)
+    body={width:w,height,data:data.subarray(0,w*height*4)}
+  }
+  const src=surface(body)
+  target.data.fill(255)
+  stretch(src,target,"torso",false,false)
+  // Soften the transition to the underlying cloth when zoomed out or panned.
+  for(let y=0;y<target.height;y++)for(let x=0;x<target.width;x++){
+    const edge=Math.min(y,x,target.width-1-x,target.height-1-y)
+    if(edge<13)target.data[(y*target.width+x)*4+3]=Math.round(255*edge/13)
+  }
+  return true
 }
 
 // Estimate unphotographed cloth from the cutout, ignoring transparent edges,

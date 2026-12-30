@@ -6,6 +6,7 @@ export const occasions = ["Casual","Smart casual","Office","Streetwear","Formal"
 export type Occasion = typeof occasions[number]
 export const all = "All occasions"
 export type Focus = Occasion | typeof all
+export const availableForMatching=(p:Piece)=>!p.unavailable&&!p.inLaundry
 export const groups = ["Tops","Bottoms","One-pieces","Shoes","Layers","Accessories"] as const
 export type Group = typeof groups[number]
 // Each digit is suitability (0 to 5) for the corresponding occasion above.
@@ -38,6 +39,22 @@ export const kinds:Record<Group, Record<string,string>> = {
   },
   Accessories: {
     "Sunglasses":"54340450","Watch":"35535520","Cap":"42050242","Belt":"45534420","Bag":"44441331","Tie":"01405400",
+    "Beanie":"43050310",
+    "Bucket hat":"42050350",
+    "Flat cap":"44423420",
+    "Snapback":"42050231",
+    "Trucker cap":"42050242",
+    "Visor":"31020155",
+    "Beret":"44343430",
+    "Peci":"34415420",
+    "Ankle socks":"54332445",
+    "Crew socks":"54443434",
+    "Knee-high socks":"43342413",
+    "Gloves":"44434410",
+    "Fingerless gloves":"32040215",
+    "Mittens":"43040310",
+    "Eyeglasses":"55555553",
+    "Headband":"42030245",
     "Jewelry":"44343430","Hat":"43230350","Other accessory":"44441441","Handbag":"45524540","Scarf":"45423430","Hijab":"55545544",
   }
 }
@@ -52,14 +69,34 @@ export const colors = Object.keys(palette) as Color[]
 export const fits = ["Regular","Relaxed","Slim","Oversized"] as const
 export const patterns = ["Solid","Striped","Checked","Printed"] as const
 export type Piece = SizeFields & {
+  fabricFamily?:import("./cloth-response").FabricFamily
   id:string; name:string; section?:Section; group:Group; kind:string; color:Color; pattern:typeof patterns[number]
-  price?:number; fitNote?:"Tight"|"Just right"|"Loose"; fit:typeof fits[number]; sample?:boolean; photo?:string; unavailable?:boolean
+  rear?:import("./back-panel").SavedBack
+  imageKey?:string; typeExample?:boolean; price?:number; fitNote?:"Tight"|"Just right"|"Loose"; fit:typeof fits[number]; sample?:boolean; photo?:string; unavailable?:boolean;inLaundry?:boolean
 }
 export type Saved = {ids:string[]; occasion:Occasion;title?:string}
 export function groupOf(kind:string) { return groups.find(g=>Object.hasOwn(kinds[g],kind)) || "Tops" }
 function sample(id:string, name:string, kind:string, color:Color, fit:Piece["fit"]="Regular",pattern:Piece["pattern"]="Solid"):Piece {
   return {id,name,group:groupOf(kind),kind,color,pattern,fit,sample:true,photo:"/pieces/"+id+".webp"}
 }
+const extraSamples=[
+  sample("beanie","Burgundy rib beanie","Beanie","Burgundy"),
+  sample("bucket","Olive bucket hat","Bucket hat","Olive"),
+  sample("flatcap","Tweed flat cap","Flat cap","Brown"),
+  sample("snapback","Royal blue snapback","Snapback","Blue"),
+  sample("trucker","Mesh trucker cap","Trucker cap","Green"),
+  sample("visor","Coral sport visor","Visor","Red"),
+  sample("beret","Wool beret","Beret","Charcoal"),
+  sample("peci","Velvet peci","Peci","Black"),
+  sample("ankles","Gray ankle socks","Ankle socks","Gray"),
+  sample("crews","Varsity crew socks","Crew socks","White","Regular","Striped"),
+  sample("knees","Navy knee-high socks","Knee-high socks","Navy"),
+  sample("gloves","Leather gloves","Gloves","Brown"),
+  sample("fingerless","Fingerless gym gloves","Fingerless gloves","Black"),
+  sample("mittens","Oatmeal knit mittens","Mittens","Cream"),
+  sample("glasses","Round optical frames","Eyeglasses","Silver"),
+  sample("headband","Lilac jersey headband","Headband","Lavender"),
+]
 export const samples = [
   sample("olive","Olive camp shirt","Camp shirt","Olive","Relaxed"),
   sample("khaki","Pleated chinos","Chinos","Beige"),
@@ -85,6 +122,27 @@ export const samples = [
   sample("plain","White crew neck","T-shirt","White"),
   sample("outer","Denim jacket","Denim jacket","Black"),
   sample("wool","Wool trousers","Dress trousers","Charcoal"),
+  sample("formal","Poplin dress shirt","Dress shirt","White","Slim"),
+  sample("merino","Merino sweater","Sweater","Burgundy"),
+  sample("hoodie","Fleece hoodie","Hoodie","Gray","Oversized"),
+  sample("flannel","Plaid overshirt","Overshirt","Navy","Relaxed","Checked"),
+  sample("tank","Ribbed tank top","Tank top","Black","Slim"),
+  sample("batik","Floral batik shirt","Batik shirt","Brown","Regular","Printed"),
+  sample("joggers","Tapered joggers","Joggers","Gray","Relaxed"),
+  sample("linen","Linen trousers","Linen trousers","Cream","Relaxed"),
+  sample("cord","Corduroy pants","Other pants","Brown"),
+  sample("bomber","Bomber jacket","Jacket","Olive","Relaxed"),
+  sample("coat","Wool overcoat","Coat","Tan","Relaxed"),
+  sample("wind","Hooded windbreaker","Windbreaker","Blue"),
+  sample("boots","Lace-up boots","Boots","Brown"),
+  sample("canvas","Low-top canvas shoes","Canvas shoes","Black"),
+  sample("moccasin","Suede moccasins","Other shoes","Gray"),
+  sample("boat","Navy boat shoes","Other shoes","Navy"),
+  sample("belt","Leather belt","Belt","Brown"),
+  sample("sling","Crossbody bag","Bag","Black"),
+  sample("tie","Silk tie","Tie","Burgundy"),
+  sample("chain","Chain bracelet","Other accessory","Silver"),
+  ...extraSamples,
 ]
 const shared = (id:string) => ({...samples.find(p=>p.id===id)!, id:"w-"+id})
 export const women:Piece[] = [
@@ -106,11 +164,38 @@ export const women:Piece[] = [
   sample("cardi","Sage cardigan","Cardigan","Olive"),
   sample("utility","Relaxed cargos","Cargo pants","Olive","Relaxed"),
   sample("midi","Pleated midi skirt","Midi skirt","Navy"),
-  ...["white","shades","watch","neon","cap","runner"].map(shared)
+  ...["white","shades","watch","neon","cap","runner"].map(shared),
+  sample("tunic","Longline tunic","Tunic","Teal","Relaxed"),
+  sample("crop","Lilac crop top","Crop top","Lavender","Slim"),
+  sample("cami","Satin camisole","Camisole","Pink"),
+  sample("pencil","Tailored pencil skirt","Pencil skirt","Charcoal","Slim"),
+  sample("mini","Denim mini skirt","Mini skirt","Blue"),
+  sample("maxiskirt","Pleated maxi skirt","Maxi skirt","Tan","Relaxed"),
+  sample("daydress","Butter yellow day dress","Day dress","Yellow"),
+  sample("evening","Draped evening dress","Evening dress","Burgundy","Slim"),
+  sample("maxi","Wrap maxi dress","Maxi dress","Teal","Relaxed"),
+  sample("jumpsuit","Belted jumpsuit","Jumpsuit","Navy"),
+  sample("romper","Tie-waist romper","Romper","Rust","Relaxed"),
+  sample("abaya","Flowing abaya","Abaya","Black","Relaxed"),
+  sample("wedge","Espadrille wedges","Wedges","Tan"),
+  sample("mule","Open-toe mules","Mules","Cream"),
+  sample("pendant","Silver pendant","Jewelry","Silver"),
+  sample("hat","Straw sun hat","Hat","Tan"),
+  sample("scarf","Fringed scarf","Scarf","Cream"),
+  sample("hijab","Jersey hijab","Hijab","Pink"),
+  sample("handbag","Structured handbag","Handbag","Green"),
+  ...extraSamples.map(p=>shared(p.id)),
 ].map(p=>({...p,section:"Women" as const}))
 export function sampleSet(section:Section) {return section==="Women"?women:samples}
+export type CollectionFilter=Section|"Both"
+export const filterTitle={Men:"Menswear",Women:"Womenswear",Both:"All items"}
+export const catalogSamples=[...samples,...women]
+// Keep the original IDs for old looks. Shared sample photos appear once on the rack.
+export const combinedSamples=catalogSamples.filter(p=>!p.id.startsWith("w-"))
+export const visibleSamples=(c:CollectionFilter)=>c==="Both"?combinedSamples:sampleSet(c)
+export const matchesCollection=(p:Piece,c:CollectionFilter)=>c==="Both"||sectionOf(p)===c
 export function validOutfit(items:Piece[]) {
-  if(items.length<2||new Set(items.map(sectionOf)).size!==1||new Set(items.map(p=>p.group)).size!==items.length)return false
+  if(items.length<2||new Set(items.map(p=>p.group)).size!==items.length)return false
   const dress=items[0].group==="One-pieces"
   if(!dress&&(items[0].group!=="Tops"||items[1].group!=="Bottoms"))return false
   return items.slice(dress?1:2).every(p=>["Shoes","Layers","Accessories"].includes(p.group))
@@ -118,4 +203,11 @@ export function validOutfit(items:Piece[]) {
 export const keyOf = (look:Saved)=>look.ids.join("~")
 export const shirtKind=(k:string)=>["Oxford shirt","Camp shirt","Batik shirt","Dress shirt","Blouse","Overshirt"].includes(k)
 export const typeScore = (p:Piece,o:Occasion) => Number((p.group==="Layers"&&shirtKind(p.kind)?"54340450":kinds[p.group][p.kind])[occasions.indexOf(o)])
-export function picture(p:Piece) {return p.sample?p.photo:p.photo?"/api/wardrobe?image="+encodeURIComponent(p.photo):undefined}
+// Keep temporary image URLs out of serializable wardrobe records.
+const drafts=new WeakMap<Piece,string>()
+export function previewCopy(p:Piece,cutout?:string):Piece{
+  const copy={...p,photo:undefined}
+  if(cutout?.startsWith("blob:"))drafts.set(copy,cutout)
+  return copy
+}
+export function picture(p:Piece) {return drafts.get(p)??(p.sample?p.photo:p.photo?"/api/wardrobe?image="+encodeURIComponent(p.photo):undefined)}

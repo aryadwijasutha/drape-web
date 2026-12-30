@@ -1,27 +1,31 @@
 "use client"
+import {availableForMatching} from "./catalog"
 import {useRef,useState,useMemo} from "react"
 import {Insights} from "./insights"
 import {type Personal,type Entry,dayKey} from "./personal"
-import {Sun,Luggage,SlidersHorizontal,CalendarDays,ShoppingBag,Check, Layers, Palette, Plus, Shirt, X} from "lucide-react"
+import {WashingMachine,ArrowUpRight,Sparkles,Sun,Luggage,SlidersHorizontal,CalendarDays,ShoppingBag,Check, Layers, Palette, Shirt, X} from "lucide-react"
 import {type Piece,type Section,sectionOf,samples,women,palette} from "./catalog"
 import {ItemTile,PieceImage,Rays} from "./ui"
+import {type CollectionFilter,visibleSamples,filterTitle} from "./catalog"
+import {looks} from "./sample-looks"
 import {inventory} from "./inventory"
 import {sizeLabel,brandKey} from "./sizing"
 
 type Filter={label:string;match:(p:Piece)=>boolean}
 const tints=["#435ce8","#87a3fa","#ec967c","#4f9e90","#9a81d8","#ebba57"]
-export function Overview({busy,mark,today,trip,section,pieces,choose,add,data,profile,plan,shop}:{busy:boolean;mark:(e:Entry)=>void;today:()=>void;trip:()=>void;data:Personal;profile:()=>void;plan:()=>void;shop:()=>void;section:Section;pieces:Piece[];choose:(p:Piece)=>void;add:()=>void}){
-  const [demo,sample]=useState(false)
-  const [both,combine]=useState(false)
+export function Overview({samplesHidden,startLook,collection,busy,mark,today,trip,section,pieces,choose,data,profile,plan,shop}:{samplesHidden?:boolean;startLook:(pieces:Piece[],name:string)=>void;collection:CollectionFilter;busy:boolean;mark:(e:Entry)=>void;today:(demo:boolean)=>void;trip:(demo:boolean)=>void;data:Personal;profile:()=>void;plan:()=>void;shop:()=>void;section:Section;pieces:Piece[];choose:(p:Piece)=>void}){
+  const [sampleView,sample]=useState(false)
+  const demo=!samplesHidden&&sampleView
   const [filter,select]=useState<Filter>()
   const results=useRef<HTMLElement>(null)
-  const scope=both?"Both":section
-  const {items,count,ready,paused,categories,shades}=useMemo(()=>inventory(demo?[...samples,...women]:pieces,scope,demo),[demo,pieces,scope])
-  const scheduled=data.calendar.filter(e=>e.day===dayKey()&&e.section===section)
+  const scope=collection
+  const {items,count,ready,paused,categories,shades}=useMemo(()=>inventory(demo?visibleSamples(scope):pieces,scope,demo),[demo,pieces,scope])
+  const laundry=items.filter(p=>p.inLaundry).length
+  const scheduled=data.calendar.filter(e=>e.day===dayKey())
   const men=pieces.filter(p=>sectionOf(p)==="Men").length
   const list=filter?items.filter(filter.match):items
   const [more,expand]=useState(false)
-  const intro=section==="Men"?[samples[3],samples[4],samples[2],samples[6]]:[women[2],women[3],women[4],women[6]]
+  const intro=(collection==="Both"?section:collection)==="Men"?[samples[3],samples[4],samples[2],samples[6]]:[women[2],women[3],women[4],women[6]]
   function facets(key:"brand"|"size"){
     const name=key==="brand"?"Brands":"Sizes"
     const normalize=(p:Piece)=>key==="brand"?brandKey(p.brand):sizeLabel(p.size).toLowerCase()
@@ -57,22 +61,48 @@ export function Overview({busy,mark,today,trip,section,pieces,choose,add,data,pr
   function source(value:boolean){
     sample(value);select(undefined);expand(false)
   }
+  const starterSection=collection==="Both"?section:collection
+  const examples=["Tops","Bottoms","Shoes","One-pieces","Layers","Accessories"].flatMap(group=>{
+    const p=items.find(item=>item.group===group&&availableForMatching(item))
+    return p?[p]:[]
+  }).filter((p,_,array)=>p.group!=="One-pieces"||!array.some(v=>v.group==="Tops"||v.group==="Bottoms")).slice(0,3)
+  const starters=starterSection==="Men"?looks.filter(l=>l.section==="Men"):[
+    {name:"City stroll",pieces:["rib","wide","flats","purse"]},looks[1],{name:"Sunny afternoon",pieces:["sage","sandals","purse"]}
+  ]
+  const date=new Date().toLocaleDateString("en-GB",{weekday:"long",day:"numeric",month:"long"})
   return <div className="overview">
     <div className="heading">
       <div><h1>Wardrobe overview<Rays/></h1>
-        <p className="sub">You own {pieces.length} {pieces.length===1?"item":"items"}<i/>Men {men}<i/>Women {pieces.length-men}</p>
+        <p className="sub">{demo?"Exploring sample pieces":pieces.length?<>{pieces.length} {pieces.length===1?"item":"items"} owned{collection==="Both"&&<><i/>Men {men}<i/>Women {pieces.length-men}</>}</>:samplesHidden?"Add your first piece to start your wardrobe.":"Add your first piece or try the samples."}</p>
       </div>
-      <div className="segments" role="group" aria-label="Overview collection">
+      {!samplesHidden&&<div className="segments" role="group" aria-label="Overview collection">
         <button aria-pressed={!demo} onClick={()=>source(false)}>My wardrobe</button>
         <button aria-pressed={demo} onClick={()=>source(true)}>Samples</button>
-      </div>
+      </div>}
     </div>
-    <div className="overview-actions">
-      <button className="today-link" onClick={today}><Sun size={17}/>What to wear today</button>
-      <button onClick={trip}><Luggage size={17}/>Pack a trip</button>
-      <button onClick={profile}><SlidersHorizontal size={17}/>Style profile{data.tastes[section]?.length?<small>{data.tastes[section]?.join(" · ")}</small>:null}</button>
-      <button onClick={plan}><CalendarDays size={17}/>Outfit calendar</button>
-      <button onClick={shop}><ShoppingBag size={17}/>Shopping assistant</button>
+    <div className="daily-layout">
+      <section key={demo?"samples":"own"} className="daily-start">
+        <div>
+          <div className="date-line"><Sun size={17}/>{date}</div>
+          <h2>{!count?pieces.length?"Start this collection":"Start your wardrobe":demo?"Try a sample outfit":"What to wear today"}</h2>
+          {!count?<div className="daily-buttons">
+            <p className="hint">Choose <strong>Add item</strong> at the top to upload a photo.</p>
+            {!samplesHidden&&<button className="text" onClick={()=>source(true)}>Explore samples</button>}
+          </div>:<div className="daily-buttons">
+            <button className="btn primary" onClick={()=>today(demo)}><Sparkles size={17}/>Find a look</button>
+            <button className="text" onClick={plan}>{scheduled.length?"View today’s plan":"Plan an outfit"}</button>
+          </div>}
+        </div>
+        <div className="daily-pieces" aria-hidden="true">
+          {samplesHidden&&!count?<div className="no-sample-art"><Shirt size={41}/></div>:(count?(examples.length?examples:items.slice(0,3)):intro.slice(0,3)).map(p=><span key={p.id}><PieceImage p={p}/></span>)}
+        </div>
+      </section>
+      <div className="daily-links">
+        <button onClick={plan}><CalendarDays/>Calendar</button>
+        <button onClick={()=>trip(demo)}><Luggage/>Pack a trip</button>
+        <button onClick={profile}><SlidersHorizontal/>Style profile</button>
+        <button onClick={shop}><ShoppingBag/>Shopping</button>
+      </div>
     </div>
     {scheduled.length>0&&<section className="today-plans">
       <div className="section-title"><h2>Today’s outfits <span>{scheduled.length}</span></h2><button className="text" onClick={plan}>View day</button></div>
@@ -88,24 +118,30 @@ export function Overview({busy,mark,today,trip,section,pieces,choose,add,data,pr
       </div>)}
       {scheduled.length>3&&<button className="text" onClick={plan}>View all {scheduled.length} outfits</button>}
     </section>}
+    {!count&&!samplesHidden&&<section className="start-looks">
+      <h2>Try a sample look</h2>
+      <p>Open an outfit in the dressing room and swap the pieces you like.</p>
+      <div>{starters.map(l=>{
+        const outfit=l.pieces.map(id=>[...samples,...women].find(p=>p.id===id)).filter((p):p is Piece=>!!p)
+        return <button key={l.name} onClick={()=>startLook(outfit,l.name)} aria-label={"Try on "+l.name}>
+          <span className="starter-art">{outfit.map(p=><PieceImage key={p.id} p={p}/>)}</span>
+          <b>{l.name}<ArrowUpRight size={18}/></b>
+        </button>
+      })}</div>
+    </section>}
+    {count>0&&<>
     <div className="summary-scope">
-      <h2>{both?"Both sections":section+"’s wardrobe"}{demo?" · Samples":""}</h2>
-      <button className="text" aria-pressed={both} onClick={()=>{combine(!both);select(undefined);expand(false)}}><span>{both&&<Check size={13}/>}</span>Combine sections</button>
+      <h2>{filterTitle[scope]}{demo?" · Samples":""}</h2>
+
     </div>
     <div className="summary-stats">
       <button onClick={()=>show()}><Shirt/><span>{demo?"Sample items":"Owned items"}</span><strong>{count}</strong></button>
-      <button onClick={()=>show({label:"Available",match:p=>!p.unavailable})}><Check/><span>Available</span><strong>{ready}</strong></button>
-      <button onClick={()=>show({label:"Paused",match:p=>!!p.unavailable})}><Layers/><span>Paused</span><strong>{paused}</strong></button>
+      <button onClick={()=>show({label:"Available",match:p=>availableForMatching(p)})}><Check/><span>Available</span><strong>{ready}</strong></button>
+      <button onClick={()=>show({label:"Paused",match:p=>!!p.unavailable&&!p.inLaundry})}><Layers/><span>Paused</span><strong>{paused}</strong></button>
       <div><Palette/><span>Colors</span><strong>{shades.length}</strong></div>
+      {laundry>0&&<button className="laundry-stat" onClick={()=>show({label:"In laundry",match:p=>!!p.inLaundry})}><WashingMachine/><span>In laundry</span><strong>{laundry}</strong></button>}
     </div>
-    <div className={"insights"+(!count?" overview-empty":"")}>
-      {!count&&<section className="welcome">
-        <div className="welcome-art" aria-hidden="true">{intro.map(p=><PieceImage p={p} key={p.id}/>)}</div>
-        <h2>{pieces.length?"Add to your "+section.toLowerCase()+"’s wardrobe":"Start your wardrobe"}</h2>
-        <p>Upload a piece to track its size, color and brand. You can also explore a sample wardrobe.</p>
-        <div><button className="btn primary" onClick={add}><Plus size={17}/>Add item</button>
-        <button className="btn outline" onClick={()=>source(true)}>Explore samples</button></div>
-      </section>}
+    <div className="insights">
       <section className="breakdown">
         <h2>Categories</h2>
         <div className="break-inner">
@@ -131,6 +167,7 @@ export function Overview({busy,mark,today,trip,section,pieces,choose,add,data,pr
             <b>{n}</b></button>)}</div>
       </section>}
     </div>
+    </>}
     {count>0&&<Insights data={data} items={items} choose={choose}/>}
     {!demo&&items.some(p=>p.brand||p.size)&&<section className="overview-facets">{facets("size")}{facets("brand")}</section>}
     {(count>0||filter)&&<section ref={results} className="inventory-list">

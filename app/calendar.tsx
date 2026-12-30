@@ -8,17 +8,17 @@ import {type Entry,dayKey,prettyDay,validDay} from "./personal"
 import {Modal,PieceImage,Collection,Rays,SearchBox} from "./ui"
 import {type Removal,countRemoved,describeRemoval,itemTitle,togglePieces} from "./calendar-actions"
 
-type Props={initialDay?:string;trip?:{id:string;name:string};section:Section;items:Piece[];saved:Draft[];draft:Draft;start?:Draft;entries:Entry[];busy:boolean;commit:(body:object)=>Promise<boolean>;open:(d:Draft)=>void;removed:(changes:Removal[])=>void}
+type Props={notify:(message:string)=>void;initialDay?:string;trip?:{id:string;name:string};section:Section;items:Piece[];saved:Draft[];draft:Draft;start?:Draft;entries:Entry[];busy:boolean;commit:(body:object)=>Promise<boolean>;open:(d:Draft)=>void;removed:(changes:Removal[])=>void}
 function makeEntry(day:string,section:Section,d?:Draft):Entry{
-  return {day,section,worn:false,id:"",title:d?.title?.slice(0,60)||"",ids:d?.ids??[],layout:d?.layout??{},styling:d?.styling,view:d?.view??"Illustrated"}
+  return {day,section,suggested:d?.suggested,worn:false,id:"",title:d?.title?.slice(0,60)||"",ids:d?.ids??[],layout:d?.layout??{},styling:d?.styling,view:d?.view??"Illustrated"}
 }
 function snapshot(e:CustomLook):Draft{
-  return {ids:e.ids,title:e.title,view:e.view,layout:e.layout,styling:e.styling}
+  return {suggested:e.suggested,ids:e.ids,title:e.title,view:e.view,layout:e.layout,styling:e.styling}
 }
 function Thumbs({items}:{items:Piece[]}){
   return <div className="day-thumbs">{items.slice(0,5).map(p=><span key={p.id}><PieceImage p={p}/></span>)}{items.length>5&&<small>+{items.length-5}</small>}</div>
 }
-export function Calendar({initialDay,trip,section,items,entries,saved,draft,start,commit,busy,open,removed}:Props){
+export function Calendar({notify,initialDay,trip,section,items,entries,saved,draft,start,commit,busy,open,removed}:Props){
   const today=dayKey()
   const detail=useRef<HTMLElement>(null)
   const [day,setDay]=useState(initialDay||today)
@@ -52,7 +52,8 @@ export function Calendar({initialDay,trip,section,items,entries,saved,draft,star
   const selected=resolve(editing?.ids??[],items,editing?.styling)
   const [source,setSource]=useState<"Pieces"|"Saved looks"|"Dressing room">("Pieces")
   const [include,setInclude]=useState(!items.some(p=>!p.sample))
-  function begin(e:Entry,duplicate=false){edit(e);copy(duplicate);ask(false);setSource("Pieces")}
+  const original=useRef(JSON.stringify(editing))
+  function begin(e:Entry,duplicate=false){original.current=JSON.stringify(e);edit(e);copy(duplicate);ask(false);setSource("Pieces")}
   function useLook(d:Draft){if(editing)edit({...editing,...snapshot({...makeEntry(editing.day,section,d),title:d.title?.slice(0,60)||editing.title})})}
   function revealDay(next:string){
     setDay(next)
@@ -73,10 +74,11 @@ export function Calendar({initialDay,trip,section,items,entries,saved,draft,star
     selectMode(next);select([]);if(next)showList(true)
   }
   async function save(e:Entry,fromForm=false){
-    if(!validDay(e.day)||e.worn&&e.day>today)return
+    if(!validDay(e.day)||e.day<"1900-01-01"||e.worn&&e.day>today)return
     const title=e.title.trim()||itemTitle(e.ids,items)
     const wearing=resolve(e.ids,items,e.styling)
     if(await commit({op:"schedule",entry:{...e,styling:cleanStyle(e.styling,wearing),id:e.id||crypto.randomUUID(),title}})){
+      notify((e.worn?"Wear logged for ":!fromForm?"Wear undone for ":"Outfit planned for ")+prettyDay(e.day))
       if(fromForm){edit(undefined);changeView(false);revealDay(e.day)}
     }
   }
@@ -87,6 +89,7 @@ export function Calendar({initialDay,trip,section,items,entries,saved,draft,star
       removed(changes);reviewChanges(false);picking(false);edit(undefined);ask(false)
     }else fail(true)
   }
+  const dateOK=!!editing&&validDay(editing.day)&&editing.day>="1900-01-01"
   const picked=validSelection(selected,section)&&editing&&selected.length===editing.ids.length
   const complete=(set:Entry[])=>set.length>0&&set.every(e=>selection.some(c=>c.entry.id===e.id&&c.remove.length===e.ids.length))
   const {worn}=countRemoved(selection)
@@ -138,7 +141,7 @@ export function Calendar({initialDay,trip,section,items,entries,saved,draft,star
   }
   return <div className="planner">
     <div className="heading">
-      <div><h1>Outfit calendar<Rays/></h1><p className="sub">{section} · {list.filter(e=>e.worn).length} worn · {list.filter(e=>!e.worn).length} planned {scoped?"on this trip":"this month"}</p></div>
+      <div><h1>Outfit calendar<Rays/></h1><p className="sub">{list.filter(e=>e.worn).length} worn · {list.filter(e=>!e.worn).length} planned {scoped?"on this trip":"this month"}</p></div>
       {!selecting&&<button className="btn primary" onClick={()=>begin(makeEntry(day,section))}><CalendarPlus size={18}/>Add outfit</button>}
     </div>
     <div className="planner-tools">
@@ -210,23 +213,25 @@ export function Calendar({initialDay,trip,section,items,entries,saved,draft,star
     </Modal>}
     {rating&&<RatingEditor entry={rating} commit={commit} busy={busy} close={()=>{if(!busy)rate(undefined)}}/>}
     {editing&&<Modal wide title="Outfit details" close={()=>{if(!busy)edit(undefined)}}>
-      <div className="inset planner-form"><h2>{editing.id?"Edit outfit":copying?"Copy outfit":"Add outfit"}</h2>{copying&&<p className="hint">Choose a date for the new copy. The original will stay on your calendar.</p>}
+      <div className="inset planner-form" data-unsaved={JSON.stringify(editing)!==original.current}><h2>{editing.id?"Edit outfit":copying?"Copy outfit":"Add outfit"}</h2>{copying&&<p className="hint">Choose a date for the new copy. The original will stay on your calendar.</p>}
         <div className="split">
-          <label className="field">Date<input type="date" value={editing.day} min="1900-01-01" max="9999-12-31" onChange={e=>edit({...editing,day:e.target.value,worn:editing.worn&&e.target.value<=today})}/></label>
+          <label className="field">Date<input type="date" aria-invalid={!dateOK} value={editing.day} min="1900-01-01" max="9999-12-31" onChange={e=>edit({...editing,day:e.target.value,worn:editing.worn&&e.target.value<=today})}/></label>
           <label className="field">Outfit name<input value={editing.title} placeholder="Optional" maxLength={60} onChange={e=>edit({...editing,title:e.target.value})}/></label>
         </div>
+        {!dateOK?<p className="error" role="alert">Choose a valid date from 1900 onward.</p>:editing.day>today?<p role="status" className="plan-note">Future outfits are planned. You can mark this worn on {prettyDay(editing.day)}.</p>:null}
+        {selected.length>0&&!picked&&<p className="error" role="alert">This combination can’t be saved. Remove conflicting pieces or choose a different outfit.</p>}
         <div className="section-title form-keep">
           <div className="segments">{["Planned","Worn"].map((label,i)=><button key={label} disabled={!!i&&editing.day>today} aria-pressed={!!i===editing.worn} onClick={()=>edit({...editing,worn:!!i})}>{label}</button>)}</div>
-          <button disabled={!picked||busy||!validDay(editing.day)} className="btn primary" onClick={()=>save(editing,true)}><Check size={17}/>Save outfit</button>
+          <button disabled={!picked||busy||!dateOK} className="btn primary" onClick={()=>save(editing,true)}><Check size={17}/>{busy?"Saving…":"Save outfit"}</button>
         </div>
         <div className="chosen-pieces">
-          {selected.length?selected.map(p=><button key={p.id} aria-label={"Remove "+p.name} onClick={()=>edit({...editing,ids:editing.ids.filter(id=>id!==p.id),title:editing.title===itemTitle(editing.ids,items)?"":editing.title})}>
+          {selected.length?selected.map(p=><button key={p.id} aria-label={"Remove "+p.name} onClick={()=>edit({...editing,suggested:undefined,ids:editing.ids.filter(id=>id!==p.id),title:editing.title===itemTitle(editing.ids,items)?"":editing.title})}>
             <span className="tiny"><PieceImage p={p}/></span>{p.name}{p.sample?" · Sample":""}<X size={14}/></button>):<p className="hint">Choose at least one piece to continue.</p>}
         </div>
         <div className="pills">{(["Pieces","Saved looks","Dressing room"] as const).map(s=><button key={s} className="pill" aria-pressed={s===source} onClick={()=>setSource(s)}>{s}</button>)}</div>
         {source==="Pieces"?<>
           {items.some(p=>!p.sample)&&<label className="check"><input type="checkbox" checked={include} onChange={e=>setInclude(e.target.checked)}/>Include samples</label>}
-          <Collection mini mixed selected={editing.ids} items={items.filter(p=>!p.sample||include)} choose={p=>edit({...editing,ids:wear(selected,p).map(v=>v.id),title:editing.title===itemTitle(editing.ids,items)?"":editing.title})}/>
+          <Collection mini mixed selected={editing.ids} items={items.filter(p=>!p.sample||include)} choose={p=>edit({...editing,suggested:undefined,ids:wear(selected,p).map(v=>v.id),title:editing.title===itemTitle(editing.ids,items)?"":editing.title})}/>
         </>:<div className="planner-looks">
           {(source==="Saved looks"?saved:[draft]).filter(d=>resolve(d.ids,items).length).map((d,i)=><button className="outline" key={i} onClick={()=>useLook({...d,ids:resolve(d.ids,items).map(p=>p.id)})}>
             <Thumbs items={resolve(d.ids,items)}/><b>{d.title||"Current outfit"}</b>

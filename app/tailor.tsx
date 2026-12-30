@@ -1,4 +1,7 @@
 "use client"
+import {BustDrape} from "./bust-drape"
+import {accessoryFit} from "./accessory-size"
+import {handwear,socks,headwear,sockHeight} from "./extra-types"
 import {useId,type ReactNode} from "react"
 import {palette,picture,type Piece,shirtKind} from "./catalog"
 import {clamp,type Shape} from "./closet"
@@ -50,6 +53,7 @@ export function Tailored({p,s,all,draw}:Props){
         <image href={img.png} {...bounds} preserveAspectRatio="none"/>:
         (p.pattern==="Striped"||p.pattern==="Checked")?<rect {...bounds} fill={swatch(id+"lines")}/>:null}
       <rect {...bounds} fill={swatch(id+(m.pants?"leg":"body"))}/>
+      {s.bust&&(m.one||p.group==="Tops"||p.group==="Layers")&&<BustDrape shape={s.bust} id={id+"front"} pad={m.pad} outer={m.layer} kind={p.kind} fabric={p.fabricFamily}/>}
       {m.pants&&<TrouserDetails m={m} p={p}/>}
       {m.skirt&&<SkirtDetails m={m}/>}
       {!m.bottom&&<TopDetails m={m} p={p} c={c}/>}
@@ -76,7 +80,7 @@ function TopDetails({m,p,c}:{m:Cut;p:Piece;c:string}){
         {light(`M${arm-10} 247L${arm+11} 241M${arm-9} 253L${arm+9} 249`,.15)}
         {stitch(`M${arm-radius} 298L${arm+radius} 295`,.32)}</>}
     </g>)}
-    {!m.layer&&<>
+    {!m.layer&&<g data-flat-neck={!m.suit&&p.kind!=="Hoodie"?"true":undefined}>
       {stitch(neck,.46,9)}{light(neck,.17,2)}
       {m.collar&&<>
         {m.suit&&<>{fill("M-24 119L0 236L24 119Z","#eeeef7")}{fill("M-7 147L0 154L8 147L6 160L11 212L0 227L-11 212L-6 160Z","#73323b")}</>}
@@ -86,7 +90,7 @@ function TopDetails({m,p,c}:{m:Cut;p:Piece;c:string}){
         {Array.from({length:p.kind==="Polo shirt"?2:6},(_,i)=>161+i*25>m.neckline&&<circle cy={161+i*25} r="1.9" key={i} fill={tint(c,-57)} stroke="#fff7" strokeWidth=".8"/>)}</>}
       </>}
       {p.kind==="Hoodie"&&<>{fill("M-48 136Q-23 91 0 150Q27 90 48 136Q9 178 -48 136Z",c)}{stitch("M-15 148V190M15 148V191",.7,2.8,"#efecea")}</>}
-    </>}
+    </g>}
     {twin(<g>
       {shade(`M${a} 171L${a-14} 210L${a} 195L${w-6} 242L${w+5} 259Z`,.15)}
       {light(`M${a-12} 210L${a-2} 192M${a-16} 144L${a-26} 173`,.09,2)}
@@ -240,13 +244,73 @@ export function Footwear({p,draw}:Props){
 export function Accessory({p,s,all,draw}:Props){
   const id=usePrefix(),asset=useArt(p,draw),k=p.kind
   const c=palette[p.color],edge=tint(c,-40),ink=swatch(id)
-  const [x,y,w,h]=accessoryBox(k,s)
+  const [x,y,w,h]=accessoryBox(k,s,all)
   const art=(width=w,height=h,ox=0,oy=0)=>draw&&asset?.art?
     <Ink art={asset.art} x={ox} y={oy} w={width} h={height} model={false}/>:
     asset?.src?<image href={asset.src} x={ox-width/2} y={oy-height/2} width={width} height={height} preserveAspectRatio="none"/>:null
   const actual=!!asset?.src
   const beltWidth=s.waist+Math.max(5,...all.map(q=>q.group==="Bottoms"||q.group==="One-pieces"?
     ({Slim:3,Regular:6,Relaxed:10,Oversized:15})[q.fit]:0))
+  if(socks(k)){
+    const top=589-sockHeight(k)*(accessoryFit(k,p.garment)?.factor??1)
+    const cuff=Math.min(13,(594-top)*.38)
+    // Use the same lower-leg profile as the avatar and let shoes and
+    // trouser hems cover the knit. A sock is never a second shoe.
+    const idClip=id+"sock"
+    const shape=`M14 436Q10 485 11 505L18 597L17 624Q18 635 54 627Q58 618 40 596L47 523Q52 492 43 438Z`
+    return <g aria-label={k}>
+      <defs><Material id={id} c={c}/><clipPath id={idClip}><path d={shape}/></clipPath></defs>
+      {twin(<g clipPath={swatch(idClip)}>
+        <rect x="7" y={top} width="53" height={637-top} fill={ink}/>
+        <rect x="7" y={top} width="53" height={cuff} fill={edge} opacity=".16"/>
+        {Array.from({length:16},(_,i)=><path key={i} d={`M`+String(11+i*2.5)+" "+top+"v"+cuff} stroke={edge} strokeWidth=".65" opacity=".32"/>)}
+        {p.pattern==="Striped"&&[.21,.62].map(v=><rect key={v} x="6" y={top+cuff*v} width="49" height={cuff*.17} fill={c===palette.White?palette.Green:palette.Cream}/>)}
+        {stitch("M18 598Q27 592 40 596",.21,1,edge)}
+      </g>)}
+    </g>
+  }
+  if(handwear(k)){
+    const half=k==="Fingerless gloves",mitt=k==="Mittens"
+    return <g aria-label={k}>
+      <defs><Material id={id} c={c}/></defs>
+      {twin(<g transform={`translate(`+s.wrist+" 0) scale("+(accessoryFit(k,p.garment)?.factor??1)+" 1)"}>
+        {fill("M-10 316L12 316Q20 335 14 356L-3 356L-3 345Q-16 358 -14 344Z",ink)}
+        {!half&&fill("M-3 349L15 347Q14 371 6 378Q-3 385 -4 370Z",ink)}
+        {!mitt&&[1,6,11].map((u,i)=><path key={i} d={`M${u} 348l-2 ${half?8:26-i*3}`} stroke={edge} strokeWidth="1.35" opacity=".7"/>)}
+        {light("M10 324Q16 340 11 351",.19,2)}
+        <rect x="-11" y="314" width="24" height="12" rx="3" fill={ink} stroke={edge}/>
+        {stitch("M-8 323L10 323",.55,1,edge)}
+      </g>)}
+    </g>
+  }
+  if(k==="Eyeglasses")return <g transform={`translate(0 ${y}) scale(${accessoryFit(k,p.garment)?.factor??1} 1)`}>
+    {twin(<g><ellipse cx="14" cy="0" rx="11.6" ry="9.2" fill="white" fillOpacity=".08" stroke={edge} strokeWidth="1.85"/>
+      {light("M7 -3Q12 -9 19 -6",.62,1.45)}{stitch("M26 -3L30 -5",.96,2,edge)}</g>)}
+    {stitch("M-3 -2Q0 -4 3 -2",1,1.8,edge)}
+  </g>
+  if(headwear(k)&&!["Hat","Cap","Hijab"].includes(k)){
+    const bucket=k==="Bucket hat",flat=k==="Flat cap",reverse=k==="Snapback",beret=k==="Beret"
+    const shape=k==="Peci"?"M-35 48L-32 11Q0 6 32 11L35 48Q1 43 -35 48Z":
+      k==="Beanie"?"M-35 48Q-39 9 0 5Q39 9 35 48Z":
+      bucket?"M-36 42L-30 14Q0 9 30 14L36 42Z":
+      beret?"M-34 45Q-57 23 -21 14Q28 6 38 31L32 47Z":
+      flat?"M-34 46Q-49 20 -7 15Q33 9 39 42L32 47Z":
+      ["Visor","Headband"].includes(k)?"M-35 39Q0 31 35 38L35 52Q0 44 -35 52Z":
+      "M-35 47Q-37 11 0 10Q37 11 35 47Z"
+    return <g transform={`scale(${accessoryFit(k,p.garment)?.factor??1} 1)`}>
+      <defs><Material id={id} c={c}/><clipPath id={id+"shape"}><path d={shape}/></clipPath></defs>
+      {fill(shape,ink)}
+      {k==="Trucker cap"&&fill("M-24 45Q-16 7 0 10Q16 7 24 45Z","#f3edde")}
+      {k==="Beanie"&&<g clipPath={swatch(id+"shape")}>{Array.from({length:17},(_,i)=><path key={i} d={`M${(i-8)*.4} 6Q${(i-8)*4.4} 12 ${(i-8)*4.7} 48`} stroke={edge} strokeWidth="1.4" opacity=".5"/>)}</g>}
+      {k==="Beanie"&&fill("M-36 39Q0 31 36 39L36 54Q0 46 -36 54Z",ink)}
+      {bucket&&fill("M-35 38Q0 33 35 38L52 53Q0 57 -52 53Z",ink)}
+      {bucket&&stitch("M-45 49Q0 52 45 49M-39 44Q0 45 39 44",.45,1,edge)}
+      {beret&&<ellipse cx="-9" cy="12" rx="2" ry="5" fill={edge}/>}
+      {reverse&&<>{fill("M-13 47Q0 23 13 47Z",edge)}{stitch("M-14 46H14",1,4,c)}</>}
+      {(k==="Visor"||k==="Trucker cap"||flat)&&fill("M-34 46Q-4 35 33 45L34 53Q0 50 -34 54Z",ink)}
+      {light("M-30 43Q0 36 30 43",.21)}
+    </g>
+  }
   const bagHand=k==="Handbag"
   return <g transform={`translate(${x} ${y})`}>
     <defs><Material id={id} c={c}/></defs>

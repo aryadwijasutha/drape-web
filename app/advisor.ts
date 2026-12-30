@@ -1,8 +1,11 @@
+import {reasonPenalty} from "./reason-model"
+import {insulating,sunny} from "./accessory-pairing"
+import {availableForMatching} from "./catalog"
 import {type Piece,type Section,type Focus,type Saved,all,sectionOf,groupOf,type Color} from "./catalog"
 import {type Climate,type Personal,type Studio,type Preferences,dayKey,wearInfo} from "./personal"
 import {type Look,rank} from "./style"
 import {brandKey,sizeLabel,type SizeKey} from "./sizing"
-export type ClosetData=Personal&Studio
+export type ClosetData=Personal&Studio&{settings?:{favorFresh:boolean}}
 export type Mode="Top picks"|"Today"|"Rediscover"|"Learn my taste"|"Pack a trip"
 export const signature=(ids:string[])=>[...ids].sort().join("~")
 const clamp=(n:number,max:number)=>Math.max(-max,Math.min(max,n))
@@ -10,9 +13,9 @@ const warm=new Set(["Coat","Hoodie","Sweater","Cardigan","Jacket","Blazer","Deni
 const cool=new Set(["Shorts","Athletic shorts","Tank top","T-shirt","Camp shirt","Sundress","Linen trousers","Sandals","Camisole","Crop top","Mini skirt"])
 export function weatherFit(p:Piece,c:Climate){
   if(c==="Mild")return 0
-  if(c==="Hot")return warm.has(p.kind)?-10:cool.has(p.kind)?5:p.group==="Layers"?-6:p.kind==="Cap"||p.kind==="Sunglasses"?2:0
+  if(c==="Hot")return insulating(p)?-12:warm.has(p.kind)?-10:cool.has(p.kind)?5:p.group==="Layers"?-6:sunny(p)?2:0
   if(c==="Rainy")return ["Windbreaker","Boots"].includes(p.kind)?8:["Sandals","Heels","Sunglasses","Ballet flats"].includes(p.kind)?-7:p.group==="Layers"?2:0
-  return warm.has(p.kind)?8:cool.has(p.kind)?-7:p.kind==="Boots"||p.kind==="Scarf"?6:p.group==="Layers"?4:0
+  return warm.has(p.kind)?8:cool.has(p.kind)?-7:p.kind==="Boots"||insulating(p)?6:p.group==="Layers"?4:0
 }
 const traits=(p:Piece)=>["item:"+p.id,"color:"+p.color,"cut:"+p.kind,"shape:"+p.group+p.fit,"print:"+p.pattern]
 const colorPairs=(ps:Piece[])=>ps.flatMap((p,i)=>ps.slice(i+1).map(q=>[p.color,q.color].sort().join("/")))
@@ -21,21 +24,23 @@ export function learn(stock:Piece[],data:ClosetData,section:Section){
   const byId=new Map(stock.map(p=>[p.id,p]))
   const inc=(k:string,n:number)=>points.set(k,(points.get(k)??0)+n)
   function observe(ids:string[],strength:number){
-    const ps=ids.map(i=>byId.get(i)).filter((p):p is Piece=>!!p&&sectionOf(p)===section)
+    const ps=ids.map(i=>byId.get(i)).filter((p):p is Piece=>!!p)
     if(ps.length!==ids.length)return
     const key=signature(ids)
     exact.set(key,(exact.get(key)??0)+strength)
     for(const p of ps)traits(p).forEach((k,i)=>inc(k,strength*[1.3,.46,.8,.5,.15][i]))
     colorPairs(ps).forEach(k=>inc(k,strength*.32))
   }
-  for(const v of data.votes)if(v.section===section)observe(v.ids,v.like?1:-1)
-  for(const e of data.calendar)if(e.section===section&&e.worn&&e.rating&&e.day<=dayKey()){
+  const votes=data.votes.filter(v=>v.section===section)
+  const penalty=reasonPenalty(votes,byId)
+  for(const v of votes)if(v.like||!v.reason)observe(v.ids,v.like?1:-1)
+  for(const e of data.calendar)if(e.worn&&e.rating&&e.day<=dayKey()){
     const {comfort,confidence,appearance}=e.rating
     observe(e.ids,(comfort+confidence+appearance-9)/4.5)
   }
   const weight=(key:string)=>clamp(points.get(key)??0,2)
   return {points,bias:(p:Piece)=>clamp(traits(p).reduce((n,k)=>n+weight(k),0),5),
-    pair:(ps:Piece[])=>clamp(colorPairs(ps).reduce((n,k)=>n+weight(k),0),4)+clamp((exact.get(signature(ps.map(p=>p.id)))??0)*7,13)}
+    pair:(ps:Piece[])=>clamp(colorPairs(ps).reduce((n,k)=>n+weight(k),0),4)+clamp((exact.get(signature(ps.map(p=>p.id)))??0)*7,13)-penalty(ps)}
 }
 export function preferences(stock:Piece[],data:ClosetData,section:Section,mode:Mode,climate:Climate="Mild"):Preferences{
   const profile=learn(stock,data,section)
@@ -44,17 +49,19 @@ export function preferences(stock:Piece[],data:ClosetData,section:Section,mode:M
   for(const p of stock){
     const {count,last}=wearInfo(p,data.calendar,today)
     const ago=last?(Date.parse(today)-Date.parse(last))/86400000:Infinity
-    const frequency=mode==="Today"?ago<1?-10:ago<3?-6:ago<7?-2:0:
-      mode==="Rediscover"?(count===0?11:clamp((ago-7)/4,6)-Math.min(count,10)):0
+    const frequency=data.settings?.favorFresh===false&&mode!=="Rediscover"?0:mode==="Today"?ago<1?-10:ago<3?-6:ago<7?-2:0:
+      mode==="Rediscover"?(count===0?11:clamp((ago-7)/4,6)-Math.min(count,10)):
+      mode==="Top picks"?(ago<1?-3:ago<3?-1.5:0):0
     const climateScore=mode==="Today"||mode==="Pack a trip"?weatherFit(p,climate):0
     weights.set(p.id,frequency+climateScore+profile.bias(p))
   }
-  return {favorites:data.favorites,styles:data.tastes[section],climate,
+  const passed=new Set(data.votes.filter(v=>!v.like&&v.section===section).map(v=>signature(v.ids)))
+  return {excluded:passed,favorites:data.favorites,styles:data.tastes[section],climate,
     bias:p=>weights.get(p.id)??profile.bias(p),pair:ps=>profile.pair(ps)+
       ((mode==="Today"||mode==="Pack a trip")&&climate==="Cold"&&!ps.some(p=>p.group==="Layers"||warm.has(p.kind))?-9:0)}
 }
 export function neglected(items:Piece[],data:Personal){
-  return items.filter(p=>!p.unavailable).map(p=>({p,...wearInfo(p,data.calendar)}))
+  return items.filter(p=>availableForMatching(p)).map(p=>({p,...wearInfo(p,data.calendar)}))
     .sort((a,b)=>a.count-b.count||(a.last??"").localeCompare(b.last??""))
 }
 export function brandHistory(items:Piece[],key:SizeKey){
@@ -76,7 +83,7 @@ const basics:Record<Section,[string,Color][]> = {
     ["Heels","Black"],["Ballet flats","Tan"],["Sneakers","White"],["Running shoes","Gray"],["Cardigan","Cream"],["Blazer","Black"],["Denim jacket","Blue"],["Handbag","Brown"],["Jewelry","Silver"],["Sunglasses","Black"]]
 }
 export function gaps(pool:Piece[],section:Section,prefs:Preferences,focus:Focus=all){
-  const stock=pool.filter(p=>sectionOf(p)===section)
+  const stock=pool
   return basics[section].filter(([kind,color])=>!stock.some(p=>p.kind===kind&&p.color===color)).map(([kind,color])=>{
     const item:Piece={id:"proposed",name:color+" "+kind.toLowerCase(),kind,section,group:groupOf(kind),fit:"Regular",pattern:"Solid",color}
     const result=rank([...stock,item],focus,item.id,[],0,prefs)
