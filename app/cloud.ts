@@ -128,6 +128,11 @@ export function useCloud(){
       if(!res.ok){
         if(res.status===412)setError("Your wardrobe changed. Refresh to check the latest items.")
         const detail=await res.json().catch(()=>null) as {message?:string}|null
+        if(res.status===412&&"reviewedAt" in body&&typeof body.reviewedAt==="number"){
+          // Run only after finally releases the write lock. Never retry a write.
+          queueMicrotask(()=>{if(current===ticket.current)void refresh()})
+          throw Error("Your draft is still open. Check the latest details before saving again.")
+        }
         throw Error(res.status===413&&detail?.message?detail.message:requestProblem(res.status,true,detail?.message))
       }
       const wardrobe=await res.json() as Data

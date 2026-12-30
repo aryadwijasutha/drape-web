@@ -259,6 +259,15 @@ try{
  assert.deepEqual(Buffer.from(await (await get(phone,image)).arrayBuffer()),photo)
  assert.equal((await write(phone,tag,{op:"favorite",id:shirt.id,on:true})).status,200)
  assert.deepEqual((await read(first)).wardrobe.favorites,[shirt.id])
+ // The stale editor might send a new revision header after a background check.
+ const latestEdit=states.get(a).revision
+ const beforePhotos=photos.size
+ assert.equal((await write(first,tag,{op:"put",piece:shirt,reviewedAt:second.wardrobe.revision},photo)).status,412)
+ assert.equal((await write(first,tag,{op:"put",piece:{...shirt,id:crypto.randomUUID()},reviewedAt:latestEdit})).status,412)
+ assert.equal(photos.size,beforePhotos)
+ assert.equal(states.get(a).revision,latestEdit)
+ assert.equal((await write(first,tag,{op:"put",piece:shirt,reviewedAt:latestEdit})).status,200)
+ assert.equal((await read(phone)).wardrobe.pieces[0].photo,image)
  assert.equal((await admin(first,list,"https://other.test")).status,403)
  assert.equal((await admin(first,{...approve,choice:"owner"})).status,400)
  assert.equal((await admin(first,list)).status,428)
@@ -331,7 +340,7 @@ try{
  assert.equal((await changesAPI(other)).status,403)
  const release=await (await changesAPI(first)).json()
  const through=release.entries[0].id
- assert.equal(through,"96")
+ assert.equal(through,"97")
  assert.equal(release.entries.find(r=>r.id==="88").area,"Navigation")
  assert.equal(new Set(release.entries.map(r=>r.id)).size,release.entries.length)
  assert.equal(release.progress.account,tag)

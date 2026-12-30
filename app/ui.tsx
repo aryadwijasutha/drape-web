@@ -8,6 +8,7 @@ import {DraftPreview} from "./draft-preview"
 import {availableForMatching} from "./catalog"
 import {BackDialog,PanelSummary} from "./panel-editor"
 import {supportsBack,type BackEdit} from "./back-panel"
+import {reviewEdit,type EditPick} from "./edit-guard"
 import {SaveContext,SaveFeedback} from "./feedback-ui"
 import {addressProblem,itemHint,photoProblem} from "./messages"
 import {useContext,useEffect,useRef,useState, type ReactNode} from "react"
@@ -297,7 +298,7 @@ export function Collection({items,choose,mini=false,mixed=false,selected,manage}
 function Select({label,children,value,change}:{label:string,children:ReactNode,value:string,change:(value:string)=>void}){
   return <label className="field">{label}<span className="select"><select value={value} onChange={e=>change(e.target.value)}>{children}</select><ChevronDown size={16}/></span></label>
 }
-export function EditItem({section,tagging=true,entry,avatarSection=section,preview3D=true,piece,submit,remove,busy,affected,pieces,profiles,shopping=false,bulk}:{tagging?:boolean;entry?:"link"|"worn";avatarSection?:Section;preview3D?:boolean;bulk?:(files:File[],target:Section,worn:boolean)=>void;shopping?:boolean;pieces:Piece[],profiles:Partial<Record<Section,Profile>>,section:Section,piece?:Piece,submit:(p:Piece,file?:Blob,edit?:BackEdit)=>void,remove:()=>void,busy:boolean,affected:boolean}){
+export function EditItem({section,tagging=true,entry,avatarSection=section,preview3D=true,piece,submit,remove,busy,affected,pieces,profiles,shopping=false,bulk,reload}:{reload?:(next:Piece)=>void;tagging?:boolean;entry?:"link"|"worn";avatarSection?:Section;preview3D?:boolean;bulk?:(files:File[],target:Section,worn:boolean)=>void;shopping?:boolean;pieces:Piece[],profiles:Partial<Record<Section,Profile>>,section:Section,piece?:Piece,submit:(p:Piece,file?:Blob,edit?:BackEdit)=>void,remove:()=>void,busy:boolean,affected:boolean}){
   const [target,setTarget]=useState<Section>(piece?sectionOf(piece):section)
   const [kind,setKind]=useState(piece?.kind||"")
   const [example,markExample]=useState(!!piece?.typeExample)
@@ -347,6 +348,8 @@ export function EditItem({section,tagging=true,entry,avatarSection=section,previ
   const [working,setWorking]=useState(false)
   const [error,setError]=useState("")
   const [deleting,setDeleting]=useState(false)
+  const [reloadPrompt,promptReload]=useState(false)
+  const [picks,pick]=useState<EditPick>({})
   const input=useRef<HTMLInputElement>(null)
   const group=groupOf(kind)
   const canDrape=!!kind&&group!=="Shoes"&&group!=="Accessories"
@@ -430,7 +433,18 @@ export function EditItem({section,tagging=true,entry,avatarSection=section,previ
   const panelPiece:Piece={...piece,id:piece?.id??newId,name:name.trim()||label,kind,group,pattern,color,fit,fabricFamily,section:target,size:size.trim(),brand:brand.trim(),garment}
   const previewable=!shopping&&!!src&&!!kind&&!working&&!enterLink
   const showDraft=previewable&&onBody
+  const draft:Piece={id:piece?.id||newId,imageKey:changed||example?outlineKey:piece?.imageKey,typeExample:!shopping&&example||undefined,section:target,price:price?Number(price):undefined,brand:brand.trim()||undefined,size:size.trim()||undefined,garment,name:name.trim()||label,kind,group,color,pattern,fit,fabricFamily,fitNote:piece?.kind===kind&&(piece.size??"")===size.trim()&&(piece.brand??"")===brand.trim()?piece?.fitNote:undefined,photo:piece?.photo,unavailable:piece?.unavailable}
+  const latest=piece&&!shopping?pieces.find(p=>p.id===piece.id):undefined
+  const guard=piece&&!shopping?reviewEdit(piece,latest,draft,picks):undefined
+  const blocked=guard&&(!("ready" in guard)||!guard.ready)
+  const review=guard&&guard.status!=="same"
   return <>
+  {reloadPrompt&&latest&&reload&&<Modal title="Load saved item?" close={()=>promptReload(false)}>
+    <div className="inset"><h2>Load saved item?</h2>
+      <p className="muted">This discards the edits and any new photos in this form. The saved item stays in your wardrobe.</p>
+      <div className="footer"><button className="btn outline" autoFocus onClick={()=>promptReload(false)}>Keep editing</button>
+        <button className="btn danger" disabled={busy} onClick={()=>reload(latest)}>Discard edits and load</button></div>
+    </div></Modal>}
   {backOpen&&eligible&&<BackDialog piece={panelPiece} initial={backEdit} close={()=>openBack(false)}
     apply={next=>{changeBack(next);openBack(false)}}/>}
   {confirmBulk&&bulk&&<Modal title="Switch to bulk add?" close={()=>askBulk(undefined)}>
@@ -444,7 +458,8 @@ export function EditItem({section,tagging=true,entry,avatarSection=section,previ
     if(!shopping&&!src){setError("Add a photo to get started.");return}
     if(!kind){setError("Choose an item type first.");return}
     if(errors.length)return
-    submit({id:piece?.id||newId,imageKey:changed||example?outlineKey:piece?.imageKey,typeExample:!shopping&&example||undefined,section:target,price:price?Number(price):undefined,brand:brand.trim()||undefined,size:size.trim()||undefined,garment,name:name.trim()||label,kind,group,color,pattern,fit,fabricFamily,fitNote:piece?.kind===kind&&(piece.size??"")===size.trim()&&(piece.brand??"")===brand.trim()?piece?.fitNote:undefined,photo:piece?.photo,unavailable:piece?.unavailable},changed?current?.blob:undefined,eligible?backEdit:undefined)
+    if(guard&&(!("ready" in guard)||!guard.ready))return
+    submit(guard?.piece??draft,changed?current?.blob:undefined,eligible?backEdit:undefined)
   }}>
     <div className="editor-title"><h2>{shopping?"What are you considering?":piece?"Edit item":"Add an item"}</h2></div>
     <p className="muted">{shopping?"Choose the item type, color and fit. Photo and price are optional. Checking an item keeps it out of your wardrobe.":piece?"Update this piece in your wardrobe.":"Upload a photo or paste a link, then check the suggested type and color. For clothing on a person, choose Worn photo first."}</p>
@@ -523,10 +538,25 @@ export function EditItem({section,tagging=true,entry,avatarSection=section,previ
     {piece&&(target!==sectionOf(piece)||piece.group!==group||piece.kind!==kind)&&<p className="hint">If a calendar outfit can no longer include this piece, it will lose the piece and its wear record.</p>}
 
     {affected&&piece?.group!==group&&<p className="error">Changing category will remove saved outfits containing this piece.</p>}
+    {review&&<section className="edit-review" aria-label="Newer wardrobe changes">
+      <b role="status">{guard.status==="removed"?"This piece is no longer in your wardrobe.":"This piece changed while you were editing."}</b>
+      {guard.status==="removed"?<p>Your draft is still here. Check Trash before adding the piece again.</p>:
+        guard.status==="conflict"?<p>Updated fields include {guard.fields.join(", ")}. Check your draft before loading the saved version. Saving is paused to protect the newer details.</p>:
+        <>
+          {guard.matching&&<p>Matching will stay {latest?.unavailable?"paused":"on"} for this item.</p>}
+          {guard.fields.map(f=>f.both?<fieldset key={f.field}><legend>Choose a {f.label.toLowerCase()}</legend>
+            {(["saved","mine"] as const).map(side=><label key={side}>
+              <input type="radio" name={"choose-"+f.field} checked={side===f.side} onChange={()=>pick(old=>({...old,[f.field]:{side,key:f.key}}))}/>
+              <span>{side==="saved"?"Saved":"My edit"} · <strong>{f[side]}</strong></span>
+            </label>)}
+          </fieldset>:<p key={f.field}>Keeping the updated {f.label.toLowerCase()} · <strong>{f.saved}</strong></p>)}
+        </>}
+      {latest&&reload&&<button type="button" disabled={busy||working} className="text" onClick={()=>promptReload(true)}>Load saved version</button>}
+    </section>}
     <div className="footer editor-actions">
-      <span role="status" id="item-hint">{hint}</span>
-      {piece&&!shopping&&<button type="button" className="text delete" onClick={()=>setDeleting(true)}><Trash2 size={17}/>Delete</button>}
-      <button disabled={!!hint} aria-describedby="item-hint" type="submit" className="btn primary">{busy?<LoaderCircle className="spin" size={19}/>:piece?<Check size={19}/>:<Plus size={19}/>}{shopping?"Check my wardrobe":piece?target===section?"Save changes":"Move to "+target:"Add to wardrobe"}</button>
+      <span role="status" id="item-hint">{blocked?"Review the changes above.":hint}</span>
+      {piece&&!shopping&&<button type="button" className="text delete" disabled={review||busy} onClick={()=>setDeleting(true)}><Trash2 size={17}/>Delete</button>}
+      <button disabled={!!hint||blocked} aria-describedby="item-hint" type="submit" className="btn primary">{busy?<LoaderCircle className="spin" size={19}/>:piece?<Check size={19}/>:<Plus size={19}/>}{shopping?"Check my wardrobe":review?"Save reviewed changes":piece?target===section?"Save changes":"Move to "+target:"Add to wardrobe"}</button>
     </div>
   </form></>
 }

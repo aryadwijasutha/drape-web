@@ -446,7 +446,7 @@ function Wardrobe({current:active,cloud,install}:{current:SignedIn;cloud:Cloud;i
   }
   async function storePiece(piece:Piece,file?:Blob,edit?:BackEdit){
     const rear=supportsBack(piece.group)?edit:undefined
-    return write({op:"put",piece,back:changeFor(rear)},file,rear?.file)
+    return write({op:"put",piece,reviewedAt:dialog?.kind==="edit"&&dialog.piece?full.revision:undefined,back:changeFor(rear)},file,rear?.file)
   }
   function justAdded(p:Piece){
     setDialog(undefined)
@@ -692,7 +692,7 @@ function Wardrobe({current:active,cloud,install}:{current:SignedIn;cloud:Cloud;i
       save={async(piece,file,edit)=>!!await storePiece(piece,file,edit)}
       finish={(count,target)=>{if(collection!=="Both"&&collection!==target){setDialog(undefined);notify("Items saved. Choose Both in Settings → Profile to see them.");return}changeSource(mine);restartOverview(v=>v+1);navigate("Wardrobe");notify(count+" "+(count===1?"item":"items")+" added")}}/>}
     {dialog?.kind==="edit"&&<Modal wide title={dialog.piece?"Edit item":"Add an item"} close={close}>
-      <EditItem tagging={collection==="Both"} entry={dialog.entry} avatarSection={section} preview3D={settings.use3D} bulk={dialog.piece?undefined:bulk} pieces={full.pieces} profiles={full.profiles} section={defaultTag} piece={dialog.piece} busy={busy} affected={[...data.saved,...full.designs].some(s=>s.ids.includes(dialog.piece?.id||""))} submit={savePiece} remove={()=>dialog.piece&&remove(dialog.piece)}/>
+      <EditItem key={dialog.piece?JSON.stringify(dialog.piece):"add"} reload={piece=>{setIssue(undefined);setDialog({kind:"edit",piece})}} tagging={collection==="Both"} entry={dialog.entry} avatarSection={section} preview3D={settings.use3D} bulk={dialog.piece?undefined:bulk} pieces={full.pieces} profiles={full.profiles} section={defaultTag} piece={dialog.piece} busy={busy} affected={[...data.saved,...full.designs].some(s=>s.ids.includes(dialog.piece?.id||""))} submit={savePiece} remove={()=>dialog.piece&&remove(dialog.piece)}/>
     </Modal>}
     {current&&<Modal title={current.name} close={close}>
       <div className="inset item-info"><div className="item-img"><PieceImage p={current}/><Favorite p={current} full/></div>

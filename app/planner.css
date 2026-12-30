@@ -217,3 +217,10 @@
 .pairings{border-block:1px solid var(--line);margin:14px 0}
 .pairings summary{padding:12px 0;font-size:.94rem;color:var(--blue)}
 .pairings .chosen-pieces{margin:11px 0 16px}
+.edit-review{margin:18px 0 6px;padding:16px;border:1px solid var(--line);border-radius:16px;background:var(--wash);font-size:.94rem;line-height:1.5;overflow-wrap:anywhere}
+.edit-review p{margin:6px 0}
+.edit-review fieldset{margin:12px 0 5px;border:none;padding:0;min-width:0}
+.edit-review legend{padding:0;font-weight:650}
+.edit-review label{display:flex;gap:10px;align-items:center;background:white;padding:10px 12px;margin-top:5px;border-radius:10px;cursor:pointer;min-height:44px}
+.edit-review input[type=radio]{accent-color:var(--blue);width:18px;height:18px;flex-shrink:0;margin:0}
+.edit-review button.text{margin-top:8px;min-height:40px}

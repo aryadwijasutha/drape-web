@@ -146,7 +146,7 @@ const action=z.discriminatedUnion("op",[
   z.object({op:z.literal("design"),look:custom}),
   z.object({op:z.literal("discard"),id}),
   z.object({op:z.literal("avatar"),section:z.enum(sections),profile,prior:id.nullable().optional()}),
-  z.object({op:z.literal("put"),piece:item,back:backChange.optional()}),
+  z.object({op:z.literal("put"),piece:item,reviewedAt:z.number().int().nonnegative().optional(),back:backChange.optional()}),
   z.object({op:z.literal("rear"),id,back:backChange}).strict(),
   // Old clients may request one deletion. This always goes to Trash.
   z.object({op:z.literal("delete"),id}).strict(),
@@ -465,6 +465,10 @@ async function save(req:Request){
     const key=a.op==="rear"?a.id:a.piece.id
     if(current.trash.some(p=>p.id===key))return error("This piece is in Trash. Restore it before editing.",412)
     const old=pieces.find(p=>p.id===key)
+    // A background refresh can advance the tab's revision between the
+    // editor's last render and upload. Bind edits to what the user saw.
+    if(a.op==="put"&&a.reviewedAt!==undefined&&(!old||a.reviewedAt!==state.revision))
+      return error("This piece changed. Check the latest version before saving.",412)
     const wish=wishes.find(w=>w.item.id===key)
     if(a.op==="wish"&&old)return error("Already in your wardrobe.")
     if(a.op==="rear"&&!old)return error("This piece is no longer in your wardrobe.",404)
