@@ -1,3 +1,4 @@
+import {extraWords,socks} from "../app/extra-types"
 import {strict as check} from "node:assert"
 import {type Piece, sections, sampleSet, fits, kinds, groups, groupOf} from "../app/catalog"
 import {slot,defaults,dimensions,validSelection} from "../app/closet"
@@ -45,8 +46,12 @@ for(const section of sections){
   }
   // Include partial looks, every choice for each slot and every compatible
   // combination of accessories. These are geometry tests, not image ratings.
-  const wardrobe=sampleSet(section)
-  const slots=Array.from(new Set(wardrobe.map(slot)))
+  // Preserve the original exhaustive product. Check all new accessory
+  // combinations separately so we do not repeat the same apparel geometry
+  // for every glove, cuff height, hat and glasses combination.
+  const allItems=sampleSet(section)
+  let wardrobe=allItems.filter(p=>!Object.hasOwn(extraWords,p.kind))
+  let slots=Array.from(new Set(wardrobe.map(slot)))
   const s=dimensions(defaults(section),section==="Women")
   const visit=(items:Piece[],i:number)=>{
     if(i<slots.length){
@@ -59,10 +64,19 @@ for(const section of sections){
     for(const p of items){
       check(boundsFor(p,s,items).every(Number.isFinite))
       if(p.group==="Shoes")check.equal(zIndex(p),0)
-      if(p.group==="Accessories")check(zIndex(p)>2)
+      if(p.group==="Accessories")check(socks(p.kind)?zIndex(p)<0:zIndex(p)>2)
     }
   }
   visit([],0)
+  wardrobe=allItems.filter(p=>p.group==="Accessories")
+  slots=Array.from(new Set(wardrobe.map(slot)))
+  visit([piece("T-shirt"),piece("Jeans"),piece("Sneakers")],0)
+  for(const extra of wardrobe.filter(p=>Object.hasOwn(extraWords,p.kind))){
+    for(const item of allItems.filter(p=>p.group!=="Accessories")){
+      check(validSelection([item,extra],section))
+      for(const p of [item,extra])check(boundsFor(p,s,[item,extra]).every(Number.isFinite))
+    }
+  }
 }
 function raster(w:number,h:number,paint:(x:number,y:number)=>number){
   const data=new Uint8ClampedArray(w*h*4)

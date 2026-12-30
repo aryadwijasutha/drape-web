@@ -5,6 +5,11 @@ select
   (select count(*)=1 from drape_private.settings s join auth.users u on s.owner=u.id
     where u.email_confirmed_at is not null and u.email is not null) as owner_verified,
   public.drape_registration() as registration,
+  (select count(*)=1 from drape_private.service_config) as usage_configured,
+  not has_function_privilege('anon','public.drape_usage()','execute') as anonymous_usage_blocked,
+  not has_table_privilege('authenticated','drape_private.member_days','select') as raw_activity_private,
+  (select bool_and(prosrc like '%admin_ready%') and count(*)=3 from pg_proc
+    where pronamespace='drape_private'::regnamespace and proname in ('panel','decide','usage_report')) as admin_mfa_guards,
   (select relrowsecurity from pg_class where oid='public.drape_wardrobes'::regclass) as wardrobe_rls,
   (select relrowsecurity from pg_class where oid='storage.objects'::regclass) as storage_rls,
   (select count(*)=1 from storage.buckets where id='drape-photos' and not public

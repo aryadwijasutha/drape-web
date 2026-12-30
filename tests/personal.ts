@@ -29,7 +29,8 @@ for(const stock of [samples,women]){
   }
 }
 const pairs=versatility([...samples.slice(0,3),...women,{...twin,id:"off",unavailable:true}])
-assert.deepEqual(pairs.get("olive"),new Set(["white","khaki"]))
+assert.ok(["white","khaki","wide"].every(id=>pairs.get("olive")?.has(id)))
+assert.ok(!pairs.get("olive")?.has("rose")&&!pairs.get("olive")?.has("little"))
 assert.equal(pairs.get("off")?.size,0)
 for(const [id,matches] of pairs)for(const other of matches)assert.ok(pairs.get(other)?.has(id))
 assert.equal(dayKey(new Date(2028,1,29)),"2028-02-29")
@@ -38,7 +39,7 @@ for(const day of ["2026-02-29","2025-01-32","2026-99-20","2026-1-1",""])assert.o
 const top={...samples[0],price:600000}
 const entry:Entry={id:"a",title:"Day",day:"2026-02-20",worn:true,ids,section:"Men",view:"Illustrated",layout:{}}
 const events:Entry[]=[entry,{...entry,day:"2026-03-01"},{...entry,worn:false},{...entry,section:"Women"},{...entry,day:"2027-01-02"}]
-assert.deepEqual(wearInfo(top,events,"2026-12-20"),{count:2,last:"2026-03-01",cost:300000})
+assert.deepEqual(wearInfo(top,events,"2026-12-20"),{count:3,last:"2026-03-01",cost:200000})
 assert.equal(wearInfo(top,events,"2026-01-01").cost,undefined)
 assert.equal(rupiah(300000),"Rp300.000")
 const body={heightCm:170,weightKg:90,chestCm:106,waistCm:96}

@@ -6,7 +6,7 @@ import type {Texture} from "./turn"
 // Close the inside of the lips for a smile. Bridge the silhouette round to
 // the cranium so there is a continuous surface behind the cheeks in profile.
 const mouth=[78,191,80,81,82,13,312,311,310,415,308,324,318,402,317,14,87,178,88,95]
-const faces=triangles.slice()
+export const faces=triangles.slice()
 for(let i=1;i<mouth.length-1;i++)faces.push(mouth[0],mouth[i],mouth[i+1])
 for(let i=0;i<rim.length;i++){
   const k=(i+1)%rim.length
@@ -17,7 +17,7 @@ type Vertex={x:number;y:number;z:number;u:number;v:number;amount:number;light:nu
 const edge=new Set(rim)
 const mix=(a:number,b:number,t:number)=>a+(b-a)*t
 const unit=(x:number)=>clamp(x,0,1)
-function vertexPositions(head:Head){
+export function vertexPositions(head:Head){
   const {portrait:p}=head
   const points=unpack(p.vertices)
   const shaped=points.map(([x,y,z],i)=>{

@@ -1,10 +1,12 @@
 "use client"
+import {WidthMode,Around} from "./width-mode"
+import {accessoryFit} from "./accessory-size"
 import {brandHistory} from "./advisor"
 import {ChevronDown,Ruler,BookOpen} from "lucide-react"
 import {sectionOf,type Piece} from "./catalog"
 import type {Measurements} from "./measure"
-import {dimensionsCm,measuresFor,type SizeKey,type SizeInput,type Dimension,brandAverage,
-  differences,chartFor,sizeLabel,parseCm,type Garment,letters} from "./sizing"
+import {widthName,isGirth,dimensionsCm,measuresFor,type SizeKey,type SizeInput,type Dimension,brandAverage,
+  fitBasis,type UsualSizes,differences,chartFor,sizeLabel,parseCm,type Garment,letters} from "./sizing"
 
 function Compared({garment,body}:{garment?:Garment;body?:Measurements}){
   const delta=differences(garment,body)
@@ -63,11 +65,13 @@ function Reference({item,choose,body}:{item:SizeKey;choose?:(s:string)=>void;bod
   </div>
 }
 
-type Props={item:SizeKey;pieces:Piece[];body?:Measurements;brand:(s:string)=>void;size:(s:string)=>void;raw:SizeInput;change:(v:SizeInput)=>void}
-export function SizeEditor({item,pieces,body,brand,size,raw,change}:Props){
+type Props={usual?:UsualSizes;item:SizeKey;pieces:Piece[];body?:Measurements;brand:(s:string)=>void;size:(s:string)=>void;raw:SizeInput;change:(v:SizeInput)=>void}
+export function SizeEditor({item,pieces,body,usual,brand,size,raw,change}:Props){
   const {group,kind}=item
   const {garment,errors}=parseCm(raw,group,kind)
+  const basis=fitBasis({...item,garment},usual,body)
   const fields=measuresFor(group,kind)
+  const spec=group==="Accessories"?accessoryFit(kind,garment):undefined
   const accessories=group==="Accessories",shoe=group==="Shoes"
   const presets=shoe?[]:accessories?["One size","S","M","L"]:letters.slice(1,7)
   const brands=[...new Set(["H&M","Nike",...pieces.flatMap(p=>p.brand?[p.brand]:[])])]
@@ -80,24 +84,27 @@ export function SizeEditor({item,pieces,body,brand,size,raw,change}:Props){
     {presets.length>0&&<div role="group" aria-label="Quick sizes" className="size-choices">
       {presets.map(s=><button key={s} type="button" aria-pressed={sizeLabel(item.size)===s} onClick={()=>size(sizeLabel(item.size)===s?"":s)}>{s}</button>)}
     </div>}
+    {basis&&<p role="status" className="fit-basis">{basis}</p>}
     {!item.brand?.trim()&&["Tops","Layers","Bottoms"].includes(group)&&<p className="size-hint">For a size guide, choose <button type="button" onClick={()=>brand("H&M")}>H&amp;M</button> or <button type="button" onClick={()=>brand("Nike")}>Nike</button>.</p>}
     <FitMemory pieces={pieces} item={item} choose={size}/>
     <Reference item={item} choose={size} body={body}/>
     <Average item={item} pieces={pieces}/>
     <details className="manual-size">
       <summary><Ruler size={17}/><span>Garment measurements (cm){garment?" · "+Object.keys(garment).length:""}</span><ChevronDown size={16}/></summary>
-      <p>{shoe?"Measure the inside of the shoe.":accessories?"Measure the item itself.":"Measure the garment flat and unstretched. Double flat widths for the full chest, waist and hips. Enter all other lengths as measured."}</p>
+      {shoe||accessories?<p>{shoe?"Measure the insole from heel to toe, then across its widest point. Add your foot measurements in Body & sizes for a personal comparison.":spec?"Measure the item itself. "+spec.label+" changes the 3D preview. Other values stay on file.":"Measure the item itself."}</p>:
+        <><WidthMode raw={raw} change={change}/>{fields.includes("inseamCm")&&<p>Inseam takes priority over total length.</p>}</>}
       <div className="manual-grid">
-        {fields.map(field=><label className="field" key={field}>{dimensionsCm[field]}
-          <span><input type="text" inputMode="decimal" autoComplete="off" maxLength={7} aria-label={dimensionsCm[field]+" (cm)"}
+        {fields.map(field=><label className="field" key={field}>{spec?.key===field?spec.label:widthName(field,raw.flatWidths)}
+          <span><input type="text" inputMode="decimal" autoComplete="off" maxLength={7} aria-label={(spec?.key===field?spec.label:widthName(field,raw.flatWidths))+" (cm)"}
             aria-invalid={errors.includes(field)} placeholder="—" value={raw[field]??""} onChange={e=>change({...raw,[field]:e.target.value})}/>cm</span>
+          <Around raw={raw} field={field}/>
         </label>)}
       </div>
       <Compared garment={garment} body={body}/>
       {item.brand?.trim()&&item.size?.trim()&&!brandAverage(pieces,item).length&&<p className="mean-hint">Measure the same dimension on two pieces of this type, brand and size to see your average.</p>}
-      {garment&&<button className="text reset-size" type="button" onClick={()=>change({})}>Clear measurements</button>}
+      {(garment||errors.length>0||raw.flatWidths)&&<button className="text reset-size" type="button" onClick={()=>change({})}>Clear measurements</button>}
     </details>
-    {errors.length>0&&<p className="error" role="alert">Check {errors.map(k=>dimensionsCm[k].toLowerCase()).join(", ")}. Enter more than 0 and up to 400 cm with at most two decimal places.</p>}
+    {errors.length>0&&<p className="error" role="alert">Check {errors.map(k=>widthName(k,raw.flatWidths).toLowerCase()).join(", ")}. {raw.flatWidths&&errors.some(isGirth)?"Enter flat widths up to 200 cm and lengths up to 400 cm.":"Enter a positive value up to 400 cm."}</p>}
   </div>
 }
 export function SizeDetails({piece,pieces,body}:{piece:Piece;pieces:Piece[];body?:Measurements}){
@@ -106,6 +113,7 @@ export function SizeDetails({piece,pieces,body}:{piece:Piece;pieces:Piece[];body
     <h3><Ruler size={17}/>{[piece.brand,piece.size&&"Size "+piece.size].filter(Boolean).join(" · ")||"Garment measurements"}</h3>
     {piece.garment&&<dl>{(Object.keys(piece.garment) as Dimension[]).map(field=>
       <div key={field}><dt>{dimensionsCm[field]}</dt><dd>{piece.garment?.[field]} cm</dd></div>)}</dl>}
+    {(piece.group==="Shoes"||piece.group==="Accessories")&&<p className="fit-basis">{fitBasis(piece,undefined,body)}</p>}
     <FitMemory pieces={pieces} item={piece}/>
     <Reference item={piece} body={body}/>
     <Average item={piece} pieces={pieces}/>

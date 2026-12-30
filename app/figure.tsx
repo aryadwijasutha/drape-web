@@ -1,4 +1,6 @@
 "use client"
+import {BustDrape} from "./bust-drape"
+import {coveredCrown} from "./extra-types"
 import {useEffect,useState,useId,useRef,type ReactNode,type PointerEvent} from "react"
 import {mannequin,renderTurn} from "./turn"
 import {faceMaterial} from "./face-surface"
@@ -8,8 +10,10 @@ import {type Piece,type Section} from "./catalog"
 import {dimensions,original,clamp,transformKey,type Profile,type Shape,type Position,type Layout,type Styling,type View} from "./closet"
 
 export const skins=["#ffe1c6","#efbf96","#d99a6e","#b77750","#945532","#6a3f30","#492b25"]
-export const hairs=["#25242a","#53342a","#855536","#b67247","#d8b57b","#969698"]
-export const styles=["Sweep","Crop","Curls","Waves","Bob","Bun","Shaved","Curtains","Fade","Long"]
+import {outlines,iris} from "./face-options"
+import {cuts,shades,tone,facial} from "./groom"
+export const hairs=shades
+export const styles=cuts
 const twin=(node:ReactNode)=><>{node}<g transform="scale(-1 1)">{node}</g></>
 const tint=(hex:string,delta:number)=>"#"+hex.slice(1).match(/../g)!.map(c=>clamp(Math.round(parseInt(c,16)+delta),0,255).toString(16).padStart(2,"0")).join("")
 const path=(d:string,fill:string,opacity=1)=><path d={d} fill={fill} opacity={opacity} fillRule="evenodd"/>
@@ -20,10 +24,11 @@ function Gradient({id,c}:{id:string,c:string}){
 }
 function Face({p,woman,skinId}:{p:Profile,woman:boolean,skinId:string}){
   const hair=hairs[p.hair],skin=skins[p.skin],light=tint(hair,27), dark=tint(hair,-16)
+  const faceHair=facial(p),ink=tone(p)
   const jaw=woman?"M-33 68 Q-32 93 -19 104 Q-4 118 7 113 Q31 102 33 74 L31 44 Q-2 16 -32 46 Z":"M-34 65 L-29 95 Q-28 100 -11 112 Q-2 117 10 113 L27 99 Q30 96 33 73 L33 54 Q24 22 0 28 Q-33 27 -34 65Z"
   return <g>
     {twin(<g><ellipse cx="33" cy="76" rx="7" ry="11" fill={skin}/>{line("M34 80 Q39 69 34 73",tint(skin,-36),1.8)}</g>)}
-    {path(jaw,`url(#${skinId})`)}
+    {path(outlines[p.faceShape??0]||jaw,`url(#${skinId})`)}
     {path("M-31 62 Q-29 84 -18 91 L-11 104 Q-4 110 10 110 Q-4 123 -26 99Z","#612e24",.14)}
     {path("M32 62 Q29 79 20 87 L10 106 Q24 101 29 94Z","#7d3b2d",.13)}
     {path("M-24 54 Q-8 38 14 45 L3 58 L-15 59Z","#fff8e4",.10)}
@@ -31,7 +36,7 @@ function Face({p,woman,skinId}:{p:Profile,woman:boolean,skinId:string}){
     {twin(<g>
       <ellipse cx="21" cy="84" rx="9" ry="5.3" fill="#d76053" opacity={woman?.18:.09}/>
       {path("M7 72 Q14 65 24 71 Q18 76 8 73Z","#fffbf4")}
-      <ellipse cx="15.6" cy="71.7" rx="3.2" ry="3.4" fill="#392829"/>
+      <ellipse cx="15.6" cy="71.7" rx="3.2" ry="3.4" fill={iris(p.eyes)}/>
       <circle cx="16" cy="71.7" r="2.2" fill="#151518"/>
       <circle cx="14.3" cy="70.5" r="1.1" fill="white"/>
       {line(woman?"M7 72 Q14 64 23 70 L26 68":"M7 72 Q14 65 23 71",dark,woman?2:1.7)}
@@ -44,7 +49,18 @@ function Face({p,woman,skinId}:{p:Profile,woman:boolean,skinId:string}){
     {woman&&path("M-10 94 Q-4 91 0 93 Q5 91 11 94 Q2 104 -10 94","#ac534e",.78)}
     {line("M-10 94 Q0 97 10 93",woman?"#713b35":tint(skin,-55),1.8)}
     {line("M-4 100 Q0 101 4 100","#ffffff",1.4,.39)}
-    {p.beard&&path("M-32 72 Q-26 94 -14 92 Q-5 88 0 90 Q8 88 14 92 Q26 95 32 72 L30 95 Q15 119 0 118 Q-15 119 -30 96ZM-12 94 Q0 110 12 94 Q0 92 -12 94",hair,.87)}
+    {faceHair!==0&&faceHair!==7&&path("M-1 90 Q-9 88 -17 98 Q-8 97 0 93 Q9 97 17 98 Q9 88 1 90",ink,faceHair===1?.45:.95)}
+    {faceHair===3&&path("M-11 102 Q0 106 11 102 L9 117 Q0 123 -9 117Z",ink)}
+    {faceHair===7&&path("M-32 75 Q-28 98 0 111 Q28 98 32 75 L28 101 Q0 134 -28 101Z",ink)}
+    {[1,4,5,6].includes(faceHair)&&path(`M-32 72 Q-26 94 -13 92 Q0 107 13 92 Q26 94 32 72 L30 96 Q23 ${faceHair===6?143:120} 0 ${faceHair===6?142:faceHair===5?126:118} Q-23 ${faceHair===6?143:120} -30 96Z`,ink,faceHair===1?.4:.92)}
+    {p.style>10&&<>
+      {path(p.style===13?"M-34 75 Q-51 24 -9 17 Q39 10 35 71 L25 44 L-5 61 L-2 53 L-29 60Z":p.style===16?"M-37 76 C-52 5 48 6 37 78 L29 58 L-29 58Z":p.style===12?"M-34 73 Q-54 27 -32 13 Q0 29 17 12 Q47 13 33 75 L26 49 Q8 37 -27 51Z":"M-35 74 C-47 12 40 5 36 74 L27 48 Q2 37 -26 49Z",hair)}
+      {p.style===15&&Array.from({length:21},(_,i)=><circle key={i} cx={42*Math.cos(i*.172)} cy={48-29*Math.sin(i*.172)} r={11+i%4} fill={i%3?hair:dark}/>)}
+      {p.style===20&&twin(<circle cx="34" cy="25" r="21" fill={hair}/>)}
+      {p.style===18&&twin(<g>{Array.from({length:15},(_,i)=><ellipse key={i} cx={39+6*Math.sin(i*2)} cy={58+10*i} rx={7} ry={9} fill={i%3?hair:dark}/>)}</g>)}
+      {[14,16,19,23].includes(p.style)&&twin(<g>{path(`M26 44 Q52 32 43 87 L46 ${p.style===16?123:p.style===14?137:189} Q29 131 32 76Z`,hair)}{line("M33 48 Q41 70 38 110",light,2,.6)}</g>)}
+      {line("M-26 37 Q0 14 24 32 M-28 43 Q-8 23 22 37",light,2,.61)}
+    </>}
     {p.style===0&&<g>
       {path("M-31 74 Q-36 63 -38 51 L-43 54 Q-40 31 -21 24 L-30 23 Q-9 10 15 22 L12 17 Q38 23 35 39 Q43 52 31 72 L28 49 Q20 46 15 35 Q9 49 -22 52 L-19 47 L-28 52Z",hair)}
       {path("M-38 45 Q-26 18 12 24 Q-4 27 -14 39 Q7 26 27 27 Q6 32 -1 44 Q-21 50 -38 45Z",light,.65)}
@@ -93,7 +109,7 @@ function PortraitHead({p,headwear,hijab}:{p:Profile;headwear:boolean;hijab:boole
       ctx.putImageData(img,0,0);show(tile.toDataURL())
     }).catch(()=>{if(live)show("")})
     return ()=>{live=false}
-  },[p.portrait,p.skin,p.style,p.hair,p.beard,headwear,hijab])
+  },[p.portrait,p.skin,p.style,p.hair,p.beard,p.facial,p.beardTone,headwear,hijab])
   return url?<image x="-48" width="96" height="112" href={url}/>:null
 }
 function Body({p,shape:s,uid,clip,taper,longLegs,headwear,hijab}:{p:Profile,shape:Shape,uid:string,clip?:string,taper:boolean,longLegs:boolean,headwear:boolean,hijab:boolean}){
@@ -102,6 +118,7 @@ function Body({p,shape:s,uid,clip,taper,longLegs,headwear,hijab}:{p:Profile,shap
   const hair=hairs[p.hair],skin=p.portrait?.skin===p.skin?p.portrait.tone:skins[p.skin],body=`url(#${uid}skin)`
   return <g>
     <defs><Gradient id={uid+"skin"} c={skin}/><Gradient id={uid+"base"} c="#dedbd7"/></defs>
+    {!hijab&&[14,16,17,19,21,23].includes(p.style)&&path(`M-37 61 Q0 18 37 61 L${p.style===17?24:45} ${p.style===16?107:p.style===23?190:139} L-42 ${p.style===16?108:p.style===23?184:141}Z`,hair)}
     {!hijab&&p.style===9&&<g>
       {path("M-43 47Q-34 9 2 24Q44 17 44 64L55 198L33 185L32 202Q0 215 -55 194Q-46 145 -43 47",hair)}
       {twin(<g>{line("M38 61Q40 114 49 186 M32 66L39 170",tint(hair,42),2,.56)}</g>)}
@@ -126,6 +143,7 @@ function Body({p,shape:s,uid,clip,taper,longLegs,headwear,hijab}:{p:Profile,shap
     {path("M-17 93L18 93L18 110Q11 121 3 122L-17 115Z","#522518",.2)}
     {line("M-15 113Q-7 122 -7 125",tint(skin,-35),1.4,.48)}
     {path(taper?`M-${w} 181 Q0 189 ${w} 181 V263L${h} 311V348H-${h}V311L-${w} 263Z`:`M-${a-18} 131 L-31 125 Q0 212 31 125 L${a-18} 131 Q${a-26} 173 ${a-10} 186 L${w} 263 L${h} 308 L${h-1} 356 L5 356 L0 337 L-5 356 L-${h-1} 356 L-${h} 308 L-${w} 263 L-${a-10} 186 Q-${a-26} 173 -${a-18} 131Z`,`url(#${uid}base)`)}
+    {s.bust&&!taper&&<BustDrape shape={s.bust} id={uid+"vest"}/>}
     {seam(`M-${w} 263 Q0 269 ${w} 263`)}
     </g>
     <g clipPath={`url(#${uid}headFit)`}>{p.portrait?<PortraitHead p={p} headwear={headwear} hijab={hijab}/>:<g transform="translate(0 6) scale(.80 .84)"><Face p={p} woman={woman} skinId={uid+"skin"}/></g>}</g>
@@ -154,7 +172,7 @@ export function Figure({section,profile,items,mode="Illustrated",layout={},styli
   const over=sorted.filter(p=>order(p)<2).length
   const realOne=sorted.some(p=>p.group==="One-pieces")
   const inner=Math.max(taper?s.hip*.83:s.hip,s.wrist-20)
-  const headwear=anchored.some(p=>["Cap","Hat","Hijab"].includes(p.kind))
+  const headwear=anchored.some(p=>coveredCrown(p.kind))
   const hijab=anchored.some(p=>p.kind==="Hijab")
   const finger=useRef<{id:string;pos:Position;x:number;y:number;pointerId:number}|undefined>(undefined)
   const point=(e:PointerEvent<SVGSVGElement>)=>{

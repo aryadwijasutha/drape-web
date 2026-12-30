@@ -1,0 +1,23 @@
+import assert from "node:assert/strict"
+import {requestProblem,addressProblem,photoProblem,itemHint} from "../app/messages"
+
+assert.match(requestProblem(413,true),/smaller photo/)
+assert.match(requestProblem(429,false),/Wait/)
+assert.match(requestProblem(504,true),/before trying again/)
+assert.match(requestProblem(408,false),/Loading/)
+assert.equal(requestProblem(412,true,"The calendar changed."),"The calendar changed.")
+assert.doesNotMatch(requestProblem(500,true,"database details"),/database/)
+assert.equal(addressProblem(" https://store.example.com/Piece.jpg?q=photo "),"")
+for(const link of ["bad","http://a.test/image.jpg","https://name:pw@a.test/1","https://internal.local/path","https://127.0.0.1/file","file:///photos/p.webp"])assert.ok(addressProblem(link))
+assert.match(photoProblem(new Blob()),/empty/)
+assert.match(photoProblem(new Blob(["text"],{type:"text/plain"})),/image/)
+assert.match(photoProblem({size:30000001} as Blob),/30 MB/)
+assert.equal(photoProblem(new Blob(["bytes"],{type:"image/webp"})),"")
+assert.match(itemHint(true,false,false,false,"",false),/Saving/)
+assert.match(itemHint(false,true,false,false,"",false),/Preparing/)
+assert.match(itemHint(false,false,true,true,"",false),/link/)
+assert.match(itemHint(false,false,false,true,"",false),/photo/)
+assert.match(itemHint(false,false,false,false,"",false),/type/)
+assert.match(itemHint(false,false,false,false,"Shirt",true),/measurements/)
+assert.equal(itemHint(false,false,false,false,"Shirt",false),"")
+console.log("Feedback and editor validation passed")

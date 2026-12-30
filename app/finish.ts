@@ -51,3 +51,25 @@ export function finishLook(items:Piece[],goal:Focus){
   }
   return {values,steps,occasion}
 }
+
+// finishLook emits one recommendation per property, in the same order.
+export function quickFinish(items:Piece[],goal:Focus,styling:Styling={}){
+  const {steps,values}=finishLook(items,goal)
+  const defaults:Styling={tuck:styleOptions(items,styling).tuck,closure:"open",buttons:"one",sleeves:"down",cuffs:"normal"}
+  const tips=(Object.keys(values) as (keyof Styling)[]).map((key,i)=>({
+    ...steps[i],key,patch:{[key]:values[key]} as Styling,active:(styling[key]??defaults[key])===values[key]
+  }))
+  const next=tips.find(t=>!t.active)
+  if(next)return next
+  // For dresses or a look that already has the suggested finish, offer a
+  // relevant alternate detail instead of a control with no visible effect.
+  const {layer,canRoll,canTuck}=styleOptions(items,styling)
+  if(canRoll)return styling.sleeves==="rolled"?{action:"Lower sleeves",why:"Bring the cuffs back to the wrist.",patch:{sleeves:"down"} as Styling}:
+    {action:"Roll the sleeves",why:"Show the forearm for a more relaxed finish.",patch:{sleeves:"rolled"} as Styling}
+  if(layer)return styling.closure==="closed"?{action:"Open the layer",why:"Let the inner piece show.",patch:{closure:"open"} as Styling}:
+    {action:"Close the layer",why:"Try a continuous line down the front.",patch:{closure:"closed"} as Styling}
+  if(canTuck&&goal!=="Formal")return defaults.tuck==="out"?{action:"Try a front tuck",why:"Define the waist while keeping the sides loose.",patch:{tuck:"front"} as Styling}:
+    {action:"Leave it untucked",why:"Let the hem fall naturally.",patch:{tuck:"out"} as Styling}
+  if(items.some(p=>p.kind==="Watch"))return {action:"Switch watch wrist",why:"Try it on the other side.",patch:{watch:styling.watch==="right"?"left":"right"} as Styling}
+  return undefined
+}

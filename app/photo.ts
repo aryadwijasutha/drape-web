@@ -1,6 +1,7 @@
 import { colors, palette, type Color } from "./catalog"
 
-export type Photo = {blob:Blob; url:string; color:Color}
+import {inspectPhoto,type Quality} from "./photo-review"
+export type Photo = {quality?:Quality;blob:Blob; url:string; color:Color}
 type RGB = [number,number,number]
 const refs=colors.map(color=>({color,rgb:palette[color].slice(1).match(/../g)!.map(n=>parseInt(n,16)) as RGB}))
 // Compare chroma separately from brightness so folds and shadows have less influence on the suggested color.
@@ -34,7 +35,7 @@ async function make(ctx:CanvasRenderingContext2D):Promise<Photo>{
 }
 import {silhouette,usable,bounds,type Raster} from "./silhouette"
 import {vectorize} from "./vector"
-export type Processed={source:ImageData;alpha:Uint8ClampedArray;original:Photo;cutout?:Photo}
+export type Processed={sourceName?:string;source:ImageData;alpha:Uint8ClampedArray;original:Photo;cutout?:Photo}
 export function toCanvas(source:Raster,alpha:Uint8ClampedArray,crop=true){
   const {width:w,height:h,data}=source
   const box=crop?bounds(alpha,w,h):{x:0,y:0,w,h}
@@ -48,7 +49,7 @@ export function toCanvas(source:Raster,alpha:Uint8ClampedArray,crop=true){
 export async function maskedPhoto(source:ImageData,alpha:Uint8ClampedArray,manual=false){
   if(!usable(alpha,source.width,source.height,manual))return
   const ctx=toCanvas(source,alpha)
-  if(ctx)return make(ctx)
+  if(ctx)return {...await make(ctx),quality:inspectPhoto(source,alpha)}
 }
 async function decode(file:Blob){
   if(file.size>30000000)throw Error("Choose a photo under 30 MB.")

@@ -1,4 +1,5 @@
 "use client"
+import {WhyPass} from "./why-pass"
 import {useMemo,useState,type PointerEvent,useEffect} from "react"
 import {X,Heart,Undo2,Sun,CloudRain,CloudSun,Snowflake,Star} from "lucide-react"
 import {type Piece,type Section,type Focus,type Saved,all,occasions} from "./catalog"
@@ -32,18 +33,21 @@ export function ClimatePicker({value,change}:{value:Climate;change:(v:Climate)=>
     return <button className="pill" key={v} aria-pressed={value===v} onClick={()=>change(v)}><Icon size={16}/>{v}</button>
   })}</div></div>
 }
-export function TasteDeck({options,stock,data,section,busy,commit}:{options:Look[];stock:Piece[];data:ClosetData;section:Section;busy:boolean;commit:Commit}){
+export function TasteDeck({options,stock,data,section,busy,commit,accepted=0}:{accepted?:number;options:Look[];stock:Piece[];data:ClosetData;section:Section;busy:boolean;commit:Commit}){
   const votes=data.votes.filter(v=>v.section===section)
   const previous=new Set(votes.map(v=>signature(v.ids)))
   const candidates=options.filter(o=>!previous.has(signature(o.ids)))
   const current=candidates[0],last=votes[0]
   const [dx,move]=useState(0),[start,begin]=useState<number>()
   const [review,setReview]=useState(false)
+  const [reset,confirmReset]=useState(false)
+  const [resetDone,cleared]=useState(false)
+  const planned=new Set(data.calendar.filter(e=>e.suggested&&e.section===section).map(e=>signature(e.ids))).size
   const {points}=learn(stock,data,section)
   const top=[...points].filter(([k,v])=>v>0&&/^(color|cut):/.test(k)).sort((a,b)=>b[1]-a[1]).slice(0,5)
   async function send(like:boolean){
     if(!current||busy)return
-    await commit({op:"vote",vote:{section,ids:current.ids,like}})
+    cleared(false);await commit({op:"vote",vote:{section,ids:current.ids,like}})
   }
   function end(e:PointerEvent){
     if(start===undefined)return
@@ -68,11 +72,21 @@ export function TasteDeck({options,stock,data,section,busy,commit}:{options:Look
     <div className="deck-side"><h2>Learn my taste</h2>
     <p>Swipe right for looks you like and left to pass. Your choices and wear ratings influence colors, combinations, cuts and silhouettes in future suggestions.</p>
     <div className="taste-stats"><b>{votes.filter(v=>v.like).length} liked</b><b>{votes.filter(v=>!v.like).length} passed</b></div>
+    <p>{accepted} distinct suggested outfits saved across your wardrobe · {planned} on this avatar’s calendar.</p>
+    {(!!votes.length||!!data.tastes[section]?.length)&&(!reset?<button className="text reset-choice" disabled={busy} onClick={()=>confirmReset(true)}>Clear preferences</button>:
+      <div className="reset-choice">
+        <p>Clear likes, passes and selected styles for this avatar? Your clothes, favorites, saved looks, wear ratings and calendar will stay.</p>
+        <button className="btn outline" disabled={busy} onClick={()=>confirmReset(false)}>Cancel</button>
+        <button className="btn danger" disabled={busy} onClick={async()=>{if(await commit({op:"resetTaste",section})){setReview(false);confirmReset(false);cleared(true)}}}>Clear choices</button>
+      </div>)}
+    {resetDone&&!votes.length&&<p role="status">Choices cleared. Wear ratings still inform suggestions.</p>}
     {top.length>0&&<><h3>Your style so far</h3><div className="taste-stats">{top.map(([k])=><span key={k}>{k.split(":")[1]}</span>)}</div></>}
-    {last&&<div className="day-actions"><button className="text" disabled={busy} onClick={()=>commit({op:"vote",vote:last,undo:true})}><Undo2 size={16}/>Undo last swipe</button>
+    {last&&<div className="day-actions"><button className="text" disabled={busy} onClick={()=>commit({op:"vote",vote:last,undo:true})}><Undo2 size={16}/>Undo last choice</button>
       <button className="text" onClick={()=>setReview(!review)}>{review?"Hide choices":"See choices"}</button></div>}
+    {last&&!last.like&&!review&&<WhyPass stock={stock} key={signature(last.ids)} vote={last} busy={busy} commit={commit} label="Why the last pass?"/>}
     {review&&<div className="vote-list">{votes.map(v=><div key={signature(v.ids)}>
       <span><b>{v.like?"Liked":"Passed"}</b> · {resolve(v.ids,stock).map(p=>p.name).join(", ")||"Unavailable look"}</span>
+      {!v.like&&<WhyPass stock={stock} vote={v} busy={busy} commit={commit} label="Reason"/>}
       <button className="text" disabled={busy} onClick={()=>commit({op:"vote",vote:v,undo:true})}>Undo</button>
     </div>)}</div>}
     </div>

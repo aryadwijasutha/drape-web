@@ -1,12 +1,13 @@
 "use client"
 import {useCallback,useEffect,useRef,useState} from "react"
+import {offline,requestProblem} from "./messages"
 import type {MemberProfile} from "./member"
 import type {Piece,Saved,Section} from "./catalog"
 import type {Personal,Studio} from "./personal"
 import type {CustomLook,Profile} from "./closet"
 
-type Data = Personal & Studio & {member:MemberProfile;revision:number;trips:import("./travel").HistoryTrip[];guided:boolean,pieces:Piece[],saved:Saved[],designs:CustomLook[],profiles:Partial<Record<Section,Profile>>}
-export type Account={tag:string;name:string|null;email:string;admin:boolean}
+type Data = Personal & Studio & import("./preferences").UserOptions & {trash?:Piece[];trashVersion?:string;cleanupPending?:boolean;member:MemberProfile;revision:number;trips:import("./travel").HistoryTrip[];guided:boolean,pieces:Piece[],saved:Saved[],designs:CustomLook[],profiles:Partial<Record<Section,Profile>>}
+export type Account={tag:string;name:string|null;email:string;admin:boolean;canReadChangelog?:boolean}
 export type SignedIn={wardrobe:Data;account:Account;checked:number}
 const api="/api/wardrobe"
 const events="drape-sync"
@@ -32,7 +33,7 @@ export function useCloud(){
     const current=++ticket.current
     setRefreshing(true)
     try{
-      const response=await fetch(api,{cache:"no-store",credentials:"same-origin"})
+      const response=await fetch(api,{signal:AbortSignal.timeout(20000),cache:"no-store",credentials:"same-origin"})
       if(response.redirected||response.headers.get("content-type")?.includes("text/html")){
         if(current===ticket.current){clear();setError("Your session ended. Reopen Drape to sign in.")}
         return
@@ -90,32 +91,43 @@ export function useCloud(){
     }
   },[clear,refresh])
 
-  async function save(body:object,file?:Blob){
-    if(!session||writeLock.current)return
+  async function save(body:object,file?:Blob,back?:Blob){
+    if(!session)return
+    if(writeLock.current)throw Error("Another change is still saving. Wait a moment, then try again.")
+    if(!navigator.onLine){setError(offline);throw Error("You’re offline. Reconnect, then save again.")}
     const current=++ticket.current
     writeLock.current=true;setBusy(true);setRefreshing(false)
     try{
       const form=new FormData()
       form.set("data",JSON.stringify(body))
+      if(back)form.set("back",back,"back.webp")
       if(file)form.set("photo",file,"piece.webp")
-      const res=await fetch(api,{method:"POST",body:form,headers:{"X-Drape":"wardrobe","X-Drape-Account":session.account.tag,"X-Drape-Revision":String(lastRevision.current)}})
+      if((file?.size??0)+(back?.size??0)+new Blob([JSON.stringify(body)]).size>4_450_000)
+        throw Error("Save the front first, then add the back in Edit item. Both photos together are too large for one request.")
+      const res=await fetch(api,{signal:AbortSignal.timeout(45000),method:"POST",body:form,headers:{"X-Drape":"wardrobe","X-Drape-Account":session.account.tag,"X-Drape-Revision":String(lastRevision.current)}})
       if(current!==ticket.current)return
       if(res.status===401||res.status===403||res.status===409||res.redirected||res.headers.get("content-type")?.includes("text/html")){
-        clear();window.location.reload();return
+        clear();void refresh();setError(res.status===409?"The active account changed. Reopen Drape to check which wardrobe you’re using.":"Your session ended. Reopen Drape and check your wardrobe before saving again.");return
       }
-      if(res.status===412)setError("Your wardrobe changed on another device. Refresh before continuing.")
       if(!res.ok){
+        if(res.status===412)setError("Your wardrobe changed. Refresh to check the latest items.")
         const detail=await res.json().catch(()=>null) as {message?:string}|null
-        throw Error(detail?.message||"Couldn’t save. Please try again.")
+        throw Error(res.status===413&&detail?.message?detail.message:requestProblem(res.status,true,detail?.message))
       }
       const wardrobe=await res.json() as Data
+      if(!Array.isArray(wardrobe?.pieces))throw Error(requestProblem(0,true))
       if(current!==ticket.current)return
       lastRevision.current=wardrobe.revision
       setSession({...session,account:{...session.account,name:wardrobe.member?.name||null},wardrobe,checked:Date.now()})
       setError("");broadcast("save")
       return wardrobe
     }catch(e){
-      if(e instanceof TypeError)setError("Couldn’t save your changes. Reconnect and try again.")
+      if(current!==ticket.current)return
+      if(e instanceof TypeError||e instanceof SyntaxError||e instanceof DOMException){
+        const message=requestProblem(e.name==="TimeoutError"?408:0,true)
+        setError(navigator.onLine?"Sync interrupted. Refresh to check your last changes.":offline)
+        throw Error(message)
+      }
       throw e
     }finally{writeLock.current=false;setBusy(false)}
   }

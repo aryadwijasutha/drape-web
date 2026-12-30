@@ -108,7 +108,7 @@ i{display:inline-block;flex:none;width:3px;height:3px;border-radius:100%;backgro
 .text{font-weight:700;font-size:.93rem;letter-spacing:-.013em;gap:6px}
 .section-title .text{gap:4px}
 .strip{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:15px}
-.thumbnail,.new-tile span{aspect-ratio:1/1.06;display:grid;place-items:center;border-radius:16px;background:var(--wash);position:relative;overflow:hidden}
+.thumbnail{aspect-ratio:1/1.06;display:grid;place-items:center;border-radius:16px;background:var(--wash);position:relative;overflow:hidden}
 .thumbnail img,.tiny img,.item-img img{width:100%;height:100%;padding:12%;position:absolute;transition:transform .24s}
 .thumbnail img{filter:drop-shadow(0 3px 2px #27232616)}
 .tile{text-align:left;min-width:0}
@@ -120,12 +120,9 @@ i{display:inline-block;flex:none;width:3px;height:3px;border-radius:100%;backgro
 .search:focus-within{border-color:var(--blue)}
 .search input{outline:none;color:var(--ink);width:190px;font-size:.94rem}
 .collection{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:27px 18px}
-.collection .thumbnail,.new-tile span{border-radius:18px}
+.collection .thumbnail{border-radius:18px}
 .tile-label{margin-top:13px;display:flex;gap:8px;align-items:center;font-weight:700;letter-spacing:-.025em;overflow-wrap:anywhere}
 .color{width:14px;height:14px}
-.new-tile{align-self:start}
-.new-tile span{background:white;border:2px dashed #d8d9e0;display:flex;flex-direction:column;gap:10px;justify-content:center;font-weight:700;color:#575866}
-.new-tile:hover span{background:var(--soft);color:var(--blue)}
 .tag{position:absolute;left:10px;top:10px;background:#fffffff2;font-size:.8rem;letter-spacing:-.01em;border-radius:24px;padding:3px 9px}
 .unavailable img{filter:grayscale(100%);opacity:.55}
 .no-result{margin:40px auto;text-align:center}
@@ -317,7 +314,7 @@ select{padding-right:32px;cursor:pointer}
  .collection-bar.small .search,.search{min-height:42px}
  .search input{flex:1;font-size:1rem}
  .collection{grid-template-columns:repeat(2,minmax(0,1fr));gap:18px 12px}
- .collection .thumbnail,.new-tile span{border-radius:14px}
+ .collection .thumbnail{border-radius:14px}
  .tile-label{font-size:.9rem;margin-top:8px;gap:6px}
  .empty{padding:40px 18px}
  .empty h2{font-size:1.47rem}
@@ -446,3 +443,5 @@ select{padding-right:32px;cursor:pointer}
  .caption{flex-direction:column}
  .caption .dots{margin-top:5px}
 }
+
+.empty .add-hint{font-size:.94rem;margin-top:12px;color:var(--muted)}

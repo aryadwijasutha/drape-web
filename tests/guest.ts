@@ -5,6 +5,25 @@ import {looks} from "../app/sample-looks"
 import {applyDemo,demoStart,samples} from "../app/demo/session"
 import {slot,startTrip,snapshot} from "../app/travel"
 
+for(const [view,mode] of [["sizes","Side"],["auto","Auto"],["fabric","Fabric"],["cm","Cm"]] as const){
+  const entry=demoStart("?look=1&view="+view+"&section=Men&garmentId=mine&chestCm=999&size=XS")
+  assert.equal(entry.look,looks[1])
+  assert.equal(entry.sizes,mode)
+  assert.equal(entry.editor,undefined)
+  assert.equal(entry.planner,false)
+  assert.deepEqual(Object.keys(entry).sort(),["editor","look","planner","rotation","sizes"])
+}
+for(const view of ["body","hair","settings","admin","planner","measurement","auto/sizes","sizes%3F",""])assert.equal(demoStart("?view="+view).sizes,undefined)
+const phoneTest=demoStart("?look=1&view=rotation&test=start")
+assert.deepEqual(phoneTest,{look:looks[0],planner:false,editor:undefined,sizes:undefined,rotation:true})
+assert.equal(demoStart("?view=body").rotation,false)
+assert.equal(demoStart("?look=1&view=rotate").rotation,false)
+const tryBody=demoStart("?look=1&view=body")
+assert.equal(tryBody.look.section,"Women")
+assert.equal(tryBody.editor,"Body")
+assert.equal(tryBody.planner,false)
+assert.equal(demoStart("?look=0&view=hair").editor,"Hair")
+for(const view of ["Measurements","From photo","admin","settings","photo","planner",""])assert.equal(demoStart("?view="+view).editor,undefined)
 assert.equal(demoStart("?look=some-id").look,looks[0])
 assert.equal(demoStart("?look=-1&view=admin").planner,false)
 assert.equal(demoStart("?look=999&view=planner").planner,true)

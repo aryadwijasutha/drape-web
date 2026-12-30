@@ -59,42 +59,33 @@ function Details({current,cloud}:Props){
     }catch(e){fail(e instanceof Error?e.message:"Couldn’t save changes.")}
   }
 
-  return <div className="prefs">
-    <header><div className="prefs-wrap prefs-head">
+  return <div className="security">
+    <header><div className="security-wrap security-head">
       <a href="/" aria-label="Drape home"><Brand/></a>
       <a className="text" href="/wardrobe"><ArrowLeft size={18}/>Back to wardrobe</a>
     </div></header>
-    <main className="prefs-wrap">
+    <main className="security-wrap">
       <h1>Profile &amp; settings</h1>
       {cloud.error&&<div className="warning" role="alert">{cloud.error}<button className="text" onClick={cloud.refresh} disabled={busy||cloud.refreshing}>Refresh</button></div>}
-      <div className="prefs-grid">
-        <form className="prefs-card" onSubmit={save} aria-label="Profile">
+      <div className="security-grid">
+        <form className="security-card" onSubmit={save} aria-label="Profile">
           <h2><UserRound/>Your profile</h2>
-          <div className="prefs-photo">
+          <div className="security-photo">
             <div aria-hidden="true">{value.photo?<img src={value.photo} alt=""/>:initials(value.name,account.email)}</div>
             <div>
               <input type="file" accept="image/jpeg,image/png,image/webp" hidden ref={upload} aria-label="Profile picture" onChange={e=>{
                 void choose(e.currentTarget.files?.[0]);e.currentTarget.value=""
               }}/>
               <button className="text" type="button" disabled={busy} onClick={()=>upload.current?.click()}><Camera size={17}/>{loading?"Preparing…":value.photo?"Change photo":"Add photo"}</button>
-              {value.photo&&<button className="text prefs-remove" type="button" disabled={busy} onClick={()=>edit({photo:undefined})}>Remove</button>}
+              {value.photo&&<button className="text security-remove" type="button" disabled={busy} onClick={()=>edit({photo:undefined})}>Remove</button>}
               <p>JPG, PNG or WebP up to 10 MB.</p>
             </div>
           </div>
           <label>Display name
             <input placeholder="Your name" autoComplete="nickname" name="displayName" maxLength={50} disabled={busy} value={value.name} onChange={e=>edit({name:e.target.value})}/>
           </label>
-          <fieldset disabled={busy}>
-            <legend>Open my wardrobe in</legend>
-            <div className="prefs-options">
-              {(["Last used","Men","Women"] as const).map(section=><label key={section}>
-                <input type="radio" name="section" value={section} checked={value.section===section} onChange={()=>edit({section})}/>
-                <span>{section}</span>
-              </label>)}
-            </div>
-          </fieldset>
-          <p>“Last used” remembers the section on this device. Choosing Men or Women sets it for all your devices.</p>
-          <div className="prefs-buttons">
+          <p>To choose your avatar and clothes, open <a href="/wardrobe">Wardrobe</a> and select Settings, then Profile.</p>
+          <div className="security-buttons">
             <button className="btn primary" type="submit" disabled={!!conflict||busy||!dirty||cloud.refreshing}>{cloud.busy?"Saving…":"Save changes"}</button>
             {dirty&&<button className="text" type="button" disabled={busy} onClick={discard}>{conflict?"Load latest":"Discard"}</button>}
           </div>
@@ -104,7 +95,7 @@ function Details({current,cloud}:Props){
         </form>
         <Security current={current} cloud={cloud} disabled={busy} lock={lock} dirty={dirty}/>
       </div>
-      <a className="text prefs-support" href="/privacy">Privacy and support<ChevronRight size={16}/></a>
+      <a className="text security-support" href="/privacy">Privacy and support<ChevronRight size={16}/></a>
     </main>
   </div>
 }
@@ -139,33 +130,33 @@ function Security({current,cloud,disabled,lock,dirty}:Props&{disabled:boolean;lo
     }catch{fail("Couldn’t reach Drape. Check your connection and try again.")}
     finally{pending(false);lock(false)}
   }
-  return <section className="prefs-card">
+  return <section className="security-card">
     <h2><ShieldCheck/>Sign-in &amp; security</h2>
-    <div className="prefs-email">
+    <div className="security-email">
       <span><BadgeCheck size={17}/>Verified email</span>
       <b>{account.email}</b>
       <p>{account.admin?"Owner":"Member"} account</p>
     </div>
     {step==="idle"?<>
-      <button className="prefs-action" disabled={disabled} onClick={()=>show("send")}><KeyRound/>Change password<ChevronRight/></button>
-      <button className="prefs-action" disabled={disabled} onClick={()=>show("devices")}><Laptop/>Sign out other devices<ChevronRight/></button>
-      <button className="prefs-action" disabled={disabled||dirty} onClick={cloud.signOut}><LogOut/>Sign out here</button>
+      <button className="security-action" disabled={disabled} onClick={()=>show("send")}><KeyRound/>Change password<ChevronRight/></button>
+      <button className="security-action" disabled={disabled} onClick={()=>show("devices")}><Laptop/>Sign out other devices<ChevronRight/></button>
+      <button className="security-action" disabled={disabled||dirty} onClick={cloud.signOut}><LogOut/>Sign out here</button>
       {dirty&&<p>Save or discard your profile changes before signing out.</p>}
-    </>:<div className="prefs-confirm">
+    </>:<div className="security-confirm">
       <h3>{step==="devices"?"Sign out other devices?":"Change password"}</h3>
       {step==="reset"?<form onSubmit={e=>{e.preventDefault();void request("passwordUpdate",new FormData(e.currentTarget))}}>
         <input hidden readOnly autoComplete="username" name="email" value={account.email}/>
         <label>Recovery code<input required name="token" inputMode="numeric" autoComplete="one-time-code" maxLength={10} pattern="[0-9]{6,10}" disabled={disabled}/></label>
         <label>New password<input required name="password" type="password" minLength={10} maxLength={128} placeholder="At least 10 characters" autoComplete="new-password" disabled={disabled}/></label>
         <label>Confirm password<input required name="confirm" type="password" minLength={10} maxLength={128} autoComplete="new-password" disabled={disabled}/></label>
-        <div className="prefs-buttons">
+        <div className="security-buttons">
           <button className="btn primary" disabled={disabled}>Update password</button>
           <button type="button" className="text" disabled={disabled} onClick={()=>show("idle")}>Cancel</button>
         </div>
         <button type="button" className="text" disabled={disabled} onClick={()=>request("passwordCode")}>Resend code</button>
       </form>:<>
         <p>{step==="devices"?"Stay signed in here. Other devices may remain connected until their current access expires.":"We’ll send a one-time code to your verified email before you set a new password."}</p>
-        <div className="prefs-buttons">
+        <div className="security-buttons">
           <button className="btn primary" disabled={disabled} onClick={()=>request(step==="devices"?"logoutOthers":"passwordCode")}>{step==="devices"?"Sign out others":"Send code"}</button>
           <button className="text" disabled={disabled} onClick={()=>show("idle")}>Cancel</button>
         </div>

@@ -1,24 +1,8 @@
+import {notifyOwner} from "../../../lib/notify-owner"
+import {feedback,deliveryIssue} from "../../../lib/auth-feedback"
+import {track,guard} from "../../../lib/metrics"
 import {z} from "zod"
 import {access,accountTag,client,identity,registration,reply,sameSite} from "../../../lib/server"
-
-async function notifyOwner(email:string){
-  const key=process.env.RESEND_API_KEY?.trim()
-  const owner=process.env.DRAPE_OWNER_EMAIL?.trim()
-  if(!key||!owner)return
-  try{
-    await fetch("https://api.resend.com/emails",{
-      method:"POST",
-      headers:{Authorization:`Bearer ${key}`,"Content-Type":"application/json"},
-      body:JSON.stringify({
-        from:"Drape <onboarding@resend.dev>",
-        to:[owner],
-        subject:"New Drape request",
-        text:`${email} asked to join Drape. Sign in and review the request in the Admin panel.`
-      }),
-      signal:AbortSignal.timeout(8000)
-    })
-  }catch{}
-}
 
 const email=z.string().trim().email().max(254)
 const password=z.string().min(10).max(128)
@@ -42,7 +26,8 @@ export async function POST(req:Request){
   if(!input.success)return reply({message:"Check your email, password or code."},400)
   let a=input.data
   if(!access().ready)return reply({message:"Account services are not connected yet."},503)
-  const slow=()=>reply({message:"Too many attempts. Please wait a minute before trying again."},429)
+  const fail=feedback(a.mode)
+  const slow=(reason?:string)=>fail("Too many attempts. Wait before trying again or contact support.",429,reason)
   try{
     // Profile actions always use the verified account on this request.
     let current:Awaited<ReturnType<typeof identity>>=null
@@ -62,10 +47,13 @@ export async function POST(req:Request){
       const {error}=await auth.signOut({scope:"local"})
       return error?reply({message:"Couldn’t sign out. Try again."},502):reply({ok:true})
     }
+    const limit=await guard(a.mode==="login"?"login":a.mode==="verify"||a.mode==="reset"?"code":"mail",a.email)
+    if(limit==="limit")return slow("guard_limit")
+    if(limit==="unavailable")return fail("Account protection is temporarily unavailable. Contact the site owner.",503,"guard_unavailable")
     if(a.mode==="forgot"){
       const {error}=await auth.resetPasswordForEmail(a.email)
-      if(error?.status===429)return slow()
-      if(error&&current)return reply({message:"Couldn’t send a recovery code. Try again later."},502)
+      if(error?.status===429)return slow(error.code)
+      if(error&&(current||(error.status??0)>=500||error.code==="email_address_not_authorized"))return deliveryIssue(a.mode,error)
       return reply({checkEmail:true})
     }
     if(a.mode==="signup"||a.mode==="resend"){
@@ -73,29 +61,44 @@ export async function POST(req:Request){
       if(policy!=="review"&&policy!=="open")return reply({message:"Registration is currently closed."},403)
       const result=a.mode==="signup"?await auth.signUp({email:a.email,password:a.password}):
         await auth.resend({type:"signup",email:a.email})
-      if(result.error?.status===429)return slow()
+      if(result.error?.status===429)return slow(result.error.code)
       if(result.error&&result.error.code!=="user_already_exists"&&result.error.code!=="email_exists")
-        return reply({message:"Couldn’t create your request. Check your details or try signing in."},400)
-      if(a.mode==="signup"&&!result.error)await notifyOwner(a.email)
-      return reply({ok:true})
+        return deliveryIssue(a.mode,result.error)
+      // Supabase decides whether a code is required. Review-mode accounts
+      // stay pending in either flow. Never grant access based on a form field.
+      if(a.mode==="signup"&&!result.error&&"session" in result.data&&result.data.session){
+        const user=result.data.user
+        if(!user?.email_confirmed_at||!user.email||user.id!==result.data.session.user.id){
+          await auth.signOut({scope:"local"})
+          return fail("Couldn’t confirm your account. Try signing in.",503,"invalid_signup_session")
+        }
+        const applied=await db.rpc("drape_apply")
+        if(applied.error)throw Error()
+        if(policy==="review")await notifyOwner(db,user)
+        return reply({ok:true})
+      }
+      return reply({checkEmail:true})
     }
     const {data,error}=a.mode==="login"?await auth.signInWithPassword({email:a.email,password:a.password}):
       await auth.verifyOtp({email:a.email,token:a.token,type:a.mode==="reset"?"recovery":"email"})
-    if(error?.status===429)return slow()
+    if(error?.status===429)return slow(error.code)
     if(error||!data.user?.email_confirmed_at||!data.session||(current&&current.owner!==data.user.id)){
       if(data.session)await auth.signOut({scope:"local"})
-      return reply({message:a.mode==="login"?"Check your email and password, or finish email verification.":"Check the code or request a new one."},401)
+      if(error?.status&&error.status>=500)return fail("Sign-in is temporarily unavailable. Try again later.",503,error.code)
+      return fail(a.mode==="login"?"Check your email and password, or finish email verification.":"This code is invalid or expired. Use the latest code or request another.",401,error?.code)
     }
     if(a.mode==="reset"){
       const updated=await auth.updateUser({password:a.password})
       if(updated.error){
         await auth.signOut({scope:"local"})
-        return reply({message:"Couldn’t update that password. Request a new code and try a different password."},400)
+        return fail("Couldn’t update that password. Request a new code and try a different password.",400,updated.error.code)
       }
     }
     if(current)return reply({ok:true})
     const applied=await db.rpc("drape_apply")
     if(applied.error)throw Error()
+    if(a.mode==="verify")await notifyOwner(db,data.user)
+    if(a.mode==="login")await track(db,"login")
     return reply({ok:true})
-  }catch{return reply({message:"Can’t reach the login service. Try again."},503)}
+  }catch{return fail("Can’t reach the login service. Try again.",503,"service_unavailable")}
 }

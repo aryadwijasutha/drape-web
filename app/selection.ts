@@ -68,11 +68,57 @@ export function isolate(src:Raster,marks:Mark[]){
     }
     return true
   }
+  // Learn a small palette for the boundary and explicit remove marks.
+  // A near-exact background match is expensive to traverse with a keep
+  // label and vice versa. This protects pale fabrics under uneven light.
+  const background:number[][]=[],other=new Set<number>()
+  for(let i=0;i<n&&background.length<64;i++)if(label[i]<0&&rgb[4*i+3]>96){
+    const r=rgb[4*i],g=rgb[4*i+1],b=rgb[4*i+2],k=(r>>3)*1024+(g>>3)*32+(b>>3)
+    if(!other.has(k)){other.add(k);background.push([r,g,b])}
+  }
+  const nearest=(i:number,list:number[][])=>{
+    let best=100000
+    const r=rgb[4*i],g=rgb[4*i+1],b=rgb[4*i+2]
+    for(const c of list){
+      const d=(c[0]-r)**2+(c[1]-g)**2+(c[2]-b)**2
+      if(d<best)best=d
+      if(best<6)break
+    }
+    return best
+  }
+  const guided=marks.some(m=>!m.keep&&m.points.length>0)
+  const bias=new Float32Array(n)
   const cost=new Float32Array(n),dx=new Float32Array(n),dy=new Float32Array(n)
   for(let i=0;i<n;i++){
     if(!label[i]){
       cost[i]=Infinity
-      if(transparent<n*.015&&i%w>3&&i%w<w-4&&i>w*4&&i<n-w*4&&
+      let repeat=false
+      if(swatches.length&&background.length){
+        const a=nearest(i,swatches),b=nearest(i,background)
+        bias[i]=(b-a)/(a+b+20)
+        // Soft seeds help the same cloth survive on the far side of a
+        // patterned panel. Only use them with explicit Remove guidance.
+        if(guided&&a<45&&b>750&&i%w%4===0&&Math.floor(i/w)%4===0){
+          cost[i]=145;label[i]=1
+        }
+        // Repeated stretches of a marked surface can occur on opposite
+        // sides of the garment. Require strong local agreement, including
+        // diagonal neighbors. A single matching pixel in a fold is weak
+        // evidence, especially on pale fabric.
+        if(guided&&a>220&&b<12&&i>w&&i<n-w-1&&i%w>0&&i%w<w-1){
+          repeat=true
+          for(let row=-1;row<=1&&repeat;row++)for(let col=-1;col<=1;col++){
+            const j=4*(i+row*w+col)
+            if(Math.abs(rgb[j]-rgb[4*i])+Math.abs(rgb[j+1]-rgb[4*i+1])+Math.abs(rgb[j+2]-rgb[4*i+2])>5){
+              repeat=false;break
+            }
+          }
+        }
+      }
+      if(repeat){
+        cost[i]=58
+        label[i]=-1
+      }else if((!guided||bias[i]<-.15)&&transparent<n*.015&&i%w>3&&i%w<w-4&&i>w*4&&i<n-w*4&&
         i%w%4===0&&Math.floor(i/w)%4===0&&different(i)&&
         [i-3,i+3,i-w*3,i+w*3].every(j=>step(i,j)<1800)){
         cost[i]=120;label[i]=-1
@@ -82,7 +128,9 @@ export function isolate(src:Raster,marks:Mark[]){
     if(i>=w)dy[i]=step(i,i-w)
   }
   const relax=(i:number,j:number,d:number)=>{
-    if(cost[j]+d<cost[i]){cost[i]=cost[j]+d;label[i]=label[j]}
+    if(cost[j]>=cost[i])return
+    const price=cost[j]+d+Math.max(0,-label[j]*bias[i])*30
+    if(price<cost[i]){cost[i]=price;label[i]=label[j]}
   }
   for(let pass=0;pass<4;pass++){
     for(let i=0;i<n;i++){
@@ -94,23 +142,29 @@ export function isolate(src:Raster,marks:Mark[]){
       if(i+w<n)relax(i,i+w,dy[i+w])
     }
   }
-  // Only remove regions that are connected to background or an explicit
-  // Remove mark. This preserves contrasting graphics inside a garment.
+  // Preserve enclosed prints unless a Remove stroke goes through them.
+  // Conversely, a similar colour alone must not select a second object.
+  // Reuse the traversal buffers to avoid another image-sized allocation.
   const reached=new Uint8Array(n),queue=new Int32Array(n)
-  let count=0
-  const visit=(i:number)=>{
-    if(reached[i]||label[i]>=0)return
-    reached[i]=1;queue[count++]=i
+  function connect(sign:1|-1){
+    let count=0
+    reached.fill(0)
+    const visit=(i:number)=>{
+      if(reached[i]||label[i]!==sign)return
+      reached[i]=1;queue[count++]=i
+    }
+    for(let i=0;i<n;i++)if(!cost[i])visit(i)
+    for(let i=0;i<count;i++){
+      const j=queue[i]
+      if(j%w)visit(j-1)
+      if(j%w<w-1)visit(j+1)
+      if(j>=w)visit(j-w)
+      if(j+w<n)visit(j+w)
+    }
+    for(let i=0;i<n;i++)if(label[i]===sign&&!reached[i])label[i]=-sign
   }
-  for(let i=0;i<n;i++)if(!cost[i])visit(i)
-  for(let i=0;i<count;i++){
-    const j=queue[i]
-    if(j%w)visit(j-1)
-    if(j%w<w-1)visit(j+1)
-    if(j>=w)visit(j-w)
-    if(j+w<n)visit(j+w)
-  }
-  for(let i=0;i<n;i++)if(label[i]<0&&!reached[i])label[i]=1
+  connect(-1)
+  if(guided)connect(1)
   // Use the original resolution at the boundary. Similar colours on the
   // correct side outweigh more distant or unrelated colour samples.
   const result=new Uint8ClampedArray(W*H)

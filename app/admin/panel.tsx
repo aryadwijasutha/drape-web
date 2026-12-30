@@ -1,6 +1,8 @@
 "use client"
 import {useCallback,useEffect,useRef,useState} from "react"
 import {Check,Copy,LoaderCircle,RefreshCw,Search,ShieldCheck,Users,X} from "lucide-react"
+import {OwnerCheck,type Factor} from "./verify"
+import {Usage,type Report} from "./usage/report"
 import {Brand} from "../brand"
 
 const labels={pending:"Pending",approved:"Approved",declined:"Declined",suspended:"Suspended"}
@@ -16,9 +18,9 @@ type Action={body:Change;title:string;text:string;button:string}
 const tabs:Tab[]=["pending","approved","declined","suspended","all"]
 const date=(iso:string)=>new Date(iso).toLocaleString(undefined,{dateStyle:"medium",timeStyle:"short"})
 const describe:Record<Mode,string>={
-  review:"New members verify their email, then wait for your approval.",
+  review:"New members wait for your approval. Check their identity before granting access.",
   closed:"Stop new requests. Existing members keep access and you can still review pending requests.",
-  open:"New verified accounts get access immediately. Existing pending, declined and suspended accounts keep their status."
+  open:"New accounts get access immediately. Enable email confirmation in Supabase before opening registration. Existing pending, declined and suspended accounts keep their status."
 }
 async function send(payload:object){
   return fetch("/api/admin",{method:"POST",cache:"no-store",headers:{"Content-Type":"application/json","X-Drape":"admin"},body:JSON.stringify(payload)})
@@ -34,7 +36,9 @@ function Confirm({action,cancel,save}:{action:Action;cancel:()=>void;save:()=>vo
   </dialog>
 }
 
-export function Panel(){
+export function Panel({usage=false}:{usage?:boolean}){
+  const [report,stats]=useState<Report>()
+  const [factors,verify]=useState<Factor[]>()
   const [view,setView]=useState<{tab:Tab;term:string;page_no:number}>({tab:"pending",term:"",page_no:0})
   const [draft,type]=useState("")
   const [data,show]=useState<Data>()
@@ -48,29 +52,37 @@ export function Panel(){
   const serial=useRef(0)
   const refresh=useCallback(async()=>{
     const id=++serial.current
-    load(true);ask(undefined)
+    load(true);warn("");ask(undefined)
     try{
-      const r=await send({op:"list",...view})
+      const r=await send(usage?{op:"usage"}:{op:"list",...view})
       if(id!==serial.current)return
-      if(r.status===401||r.status===403){show(undefined);block(true);return}
-      if(!r.ok)throw Error()
-      const snapshot:Data=await r.json()
+      const snapshot=await r.json()
       if(id!==serial.current)return
+      if(!r.ok){
+        show(undefined);stats(undefined)
+        if(r.status===428&&snapshot.mfa){block(false);verify(snapshot.factors);return}
+        verify(undefined)
+        if(r.status===401||r.status===403){block(true);return}
+        warn(snapshot.message||"Can’t load this page. Retry when connected.");return
+      }
+      verify(undefined);block(false)
+      if(usage){stats(snapshot);return}
       if(!snapshot.members.length&&view.page_no){setView({...view,page_no:0});return}
       show(snapshot);block(false)
-    }catch{if(id===serial.current){show(undefined);warn("Can’t load requests. Check the connection and retry.")}}
+    }catch{if(id===serial.current){show(undefined);stats(undefined);warn("Can’t load requests. Check the connection and retry.")}}
     finally{if(id===serial.current)load(false)}
-  },[view])
+  },[view,usage])
   useEffect(()=>{
     warn("");tell("");void refresh()
-    const clear=()=>{show(undefined);ask(undefined);serial.current++}
+    const clear=()=>{show(undefined);stats(undefined);ask(undefined);serial.current++}
     const resume=()=>{if(!document.hidden)void refresh()}
     const visibility=()=>{if(document.hidden)clear();else resume()}
     const channel=typeof BroadcastChannel==="function"?new BroadcastChannel("drape-sync"):null
     if(channel)channel.onmessage=e=>{if(e.data==="signout"){clear();window.location.replace("/")}}
-    window.addEventListener("pagehide",clear);window.addEventListener("pageshow",resume)
+    const hide=()=>{clear();verify(undefined)}
+    window.addEventListener("pagehide",hide);window.addEventListener("pageshow",resume)
     document.addEventListener("visibilitychange",visibility)
-    return ()=>{serial.current++;channel?.close();window.removeEventListener("pagehide",clear);window.removeEventListener("pageshow",resume);document.removeEventListener("visibilitychange",visibility)}
+    return ()=>{serial.current++;channel?.close();window.removeEventListener("pagehide",hide);window.removeEventListener("pageshow",resume);document.removeEventListener("visibilitychange",visibility)}
   },[refresh])
   const disabled=busy||loading
   function decide(m:Member,choice:Exclude<Status,"pending">,button:string){
@@ -98,10 +110,13 @@ export function Panel(){
   return <div className="front front-width admin-view">
     <div className="front-bar"><a href="/wardrobe"><Brand/></a><a className="btn outline" href="/wardrobe">My wardrobe</a></div>
     <main>
+      {(data||report)&&<div className="admin-nav"><a href="/admin" aria-current={!usage?"page":undefined}>Access</a><a href="/admin/usage" aria-current={usage?"page":undefined}>Usage</a><a href="/admin/changelog">Changelog</a></div>}
       {blocked?<div className="admin-empty"><ShieldCheck/><h2>Owner access required</h2><p>Sign in with the owner account to manage registration.</p><a className="btn primary" href="/login">Sign in</a></div>:
+      factors?<OwnerCheck factors={factors} send={send} ready={()=>{verify(undefined);void refresh()}}/>:
+      report?<Usage data={report} refresh={refresh} loading={loading}/>:
       !data?<div className="admin-empty">{loading?<LoaderCircle className="spin" aria-label="Loading"/>:<>{notices}<button className="btn outline" onClick={()=>{warn("");void refresh()}}>Retry</button></>}</div>:
       <>
-        <div className="admin-title"><div><h1>Manage access</h1><p>Review verified accounts and decide who can join Drape.</p></div>
+        <div className="admin-title"><div><h1>Manage access</h1><p>Review account requests and decide who can join Drape.</p></div>
           <button className="btn primary" disabled={mode==="closed"||disabled} onClick={copy}><Copy size={17}/>Copy sign-up link</button></div>
         {link&&<input aria-label="Registration link" className="manual-link" readOnly onFocus={e=>e.target.select()} value={link}/>}
         {notices}
@@ -121,11 +136,11 @@ export function Panel(){
           </form>
         </div>
         {view.term&&<p>Showing matches for “{view.term}”</p>}
-        <section className="people" aria-label="Verified accounts" aria-busy={loading}>
+        <section className="people" aria-label="Member accounts" aria-busy={loading}>
           {!data.members.length&&<div className="admin-empty"><Users size={30}/><h3>{view.term?"No matching accounts":view.tab==="pending"?"No pending requests":"No accounts here"}</h3>
-            <p>{view.term?"Try a different email address.":view.tab==="pending"?"Requests appear here after email verification.":"Check another status to see more members."}</p></div>}
+            <p>{view.term?"Try a different email address.":view.tab==="pending"?"Requests appear here once registration is complete.":"Check another status to see more members."}</p></div>}
           {data.members.map(m=><article key={m.id} className="person-row">
-            <div><b>{m.email}</b><p>Verified {date(m.created_at)}</p></div>
+            <div><b>{m.email}</b><p>Registered {date(m.created_at)}</p></div>
             <span className={"tag-"+m.status}>{labels[m.status]}</span>
             <div>
               {m.status==="pending"&&<button disabled={disabled} onClick={()=>decide(m,"declined","Decline")} className="btn outline">Decline</button>}

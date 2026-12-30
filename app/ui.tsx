@@ -1,10 +1,24 @@
 "use client"
-import {useEffect,useRef,useState, type ReactNode} from "react"
+import {createPortal} from "react-dom"
+import {typeMenu,browseIndex,matchesSearch,typeExamples} from "./item-types"
+export {matchesSearch} from "./item-types"
+import {Images,ListFilter} from "lucide-react"
+import {fabricFor,fabricFamilies,fabricNames,type FabricFamily} from "./cloth-response"
+import {DraftPreview} from "./draft-preview"
+import {availableForMatching} from "./catalog"
+import {BackDialog,PanelSummary} from "./panel-editor"
+import {supportsBack,type BackEdit} from "./back-panel"
+import {SaveContext,SaveFeedback} from "./feedback-ui"
+import {addressProblem,itemHint,photoProblem} from "./messages"
+import {useContext,useEffect,useRef,useState, type ReactNode} from "react"
 import {ChevronDown, CalendarPlus, PersonStanding, Check, X, Sparkles, Heart, Shirt, Glasses, SportShoe, Search, Camera, Pencil, Plus, LoaderCircle, Trash2, ImagePlus, Link2, ScanLine, ArrowRight} from "lucide-react"
-import {sections, sectionOf, type Section, groups, kinds, palette, colors, fits, patterns, groupOf, picture, type Piece, type Group, type Color} from "./catalog"
-import {processPhoto,storedPhoto,type Processed} from "./photo"
+import {sections, sectionOf, type Section, groups, palette, colors, fits, patterns, groupOf, picture, type Piece, type Group, type Color} from "./catalog"
+import {identify,pictureMatches,type TypeHint} from "./identify"
+import {TypeSuggestion,ExampleChoice} from "./type-suggestion"
+import {processPhoto,storedPhoto,type Photo,type Processed} from "./photo"
 import {useArt,VectorPreview} from "./art"
 import {Favorite} from "./favorites"
+import {concerns,duplicate} from "./photo-review"
 import {Refine} from "./refine"
 import {SizeEditor} from "./size-ui"
 import {parseCm,sizeText,type SizeInput} from "./sizing"
@@ -14,10 +28,13 @@ import {Tailored,Footwear,Accessory} from "./tailor"
 import type {Look} from "./style"
 
 export {Brand} from "./brand"
-export function SectionSwitch({section,change,disabled=false}:{section:Section,change:(next:Section)=>void,disabled?:boolean}){
-  return <div className="sections" role="group" aria-label="Wardrobe section">
-    {sections.map(s=><button type="button" key={s} disabled={disabled} aria-pressed={section===s} onClick={()=>{if(s!==section)change(s)}}>{s}</button>)}
-  </div>
+// The tag belongs only to this garment. It must never write profile preferences.
+export function ItemTag({section,change,disabled=false,batch=false}:{section:Section,change:(next:Section)=>void,disabled?:boolean,batch?:boolean}){
+  return <label className="item-tag">{batch?"Tag these items":"Item tag"}
+    <span className="select"><select disabled={disabled} value={section} onChange={e=>change(e.target.value as Section)}>
+      {sections.map(s=><option key={s} value={s}>{s==="Men"?"Menswear":"Womenswear"}</option>)}
+    </select><ChevronDown size={16}/></span>
+  </label>
 }
 export function Rays(){
   return <svg aria-hidden className="rays" viewBox="0 0 42 40" width="37" fill="none"><path d="M6 18Q9 10 10 4M16 23Q24 16 30 11M22 34Q30 32 38 32" stroke="currentColor" strokeWidth="4.4" strokeLinecap="round"/></svg>
@@ -36,10 +53,11 @@ export function PieceImage({p}:{p:Piece}){
   const result=useArt(p,false)
   const src=result?.src||(result?.problem?picture(p):undefined)
   const [failed,fail]=useState<string>()
-  if(!p.photo||src&&failed===src)return <PieceDrawing p={{...p,photo:undefined}}/>
+  if(!p.photo)return <PieceDrawing p={p}/>
+  if(src&&failed===src)return <><PieceDrawing p={{...p,photo:undefined}}/><span className="fallback-art" title="Photo unavailable. Showing an illustration.">Illustration</span></>
   const Icon=p.group==="Shoes"?SportShoe:p.group==="Accessories"?Glasses:Shirt
   if(!src) return <Icon size={70} color="#363636" strokeWidth={1} fill={palette[p.color]}/>
-  return <img alt={p.name} src={src} draggable="false" onError={()=>fail(src)}/>
+  return <img alt={p.name} loading={p.sample?"lazy":"eager"} decoding="async" src={src} draggable="false" onError={()=>fail(src)}/>
 }
 export function Flatlay({look}:{look:Look}){
   const {pieces}=look
@@ -75,16 +93,34 @@ export function LookCard({plan,tryOn,compare,note,look,index,liked,onLike,open,s
 }
 export function Modal({title,close,children,wide=false}:{title:string,close:()=>void,children:ReactNode,wide?:boolean}){
   const ref=useRef<HTMLDialogElement>(null)
+  const [confirm,ask]=useState(false)
+  const {busy,issue,dismiss}=useContext(SaveContext)
+  function exit(){
+    if(issue?.owner===ref.current)dismiss()
+    close()
+  }
+  function requestClose(){
+    if(busy)return
+    if(ref.current?.querySelector("[data-unsaved=true]"))ask(true)
+    else exit()
+  }
   useEffect(()=>{
     const el=ref.current!
     el.showModal()
+    const previous=document.body.style.overflow
     document.body.style.overflow="hidden"
-    return ()=>{el.close();document.body.style.overflow=""}
+    return ()=>{el.close();document.body.style.overflow=previous}
   },[])
-  return <dialog aria-label={title} ref={ref} className={wide?"wide":""} onCancel={e=>{e.preventDefault();close()}} onClick={e=>{if(e.target===e.currentTarget)close()}}>
+  return <dialog aria-label={title} ref={ref} className={wide?"wide":""} onCancel={e=>{e.preventDefault();e.stopPropagation();requestClose()}} onClick={e=>{if(e.target===e.currentTarget)requestClose()}}>
+    <SaveFeedback dialog={ref}/>
     <div className="dialog-body">
-      <button className="close icon" aria-label="Close" onClick={close}><X size={20}/></button>
+      <button className="close icon" aria-label="Close" disabled={busy} onClick={requestClose}><X size={20}/></button>
       {children}
+      {confirm&&<Modal title="Discard changes?" close={()=>ask(false)}>
+        <div className="inset"><h2>Discard changes?</h2><p className="muted">Your changes haven’t been saved. Closing will remove these edits.</p>
+          <div className="footer"><button className="btn outline" autoFocus onClick={()=>ask(false)}>Keep editing</button><button className="btn danger" onClick={exit}>Discard</button></div>
+        </div>
+      </Modal>}
     </div>
   </dialog>
 }
@@ -97,21 +133,92 @@ export function Menu<T extends string>({label,options,value,onPick,className="",
     document.addEventListener("pointerdown",outside)
     return ()=>document.removeEventListener("pointerdown",outside)
   },[open])
-  return <div className={"menu "+className} ref={wrap} onBlur={e=>{if(!e.currentTarget.contains(e.relatedTarget))setOpen(false)}} onKeyDown={e=>{if(e.key==="Escape")setOpen(false)}}>
+  return <div className={"menu "+className} ref={wrap} onBlur={e=>{if(!e.currentTarget.contains(e.relatedTarget))setOpen(false)}} onKeyDown={e=>{if(e.key==="Escape"&&open){e.preventDefault();e.stopPropagation();setOpen(false);wrap.current?.querySelector("button")?.focus()}}}>
     <button type="button" className="trigger" aria-expanded={open} onClick={()=>setOpen(!open)}>{icon}{label}<ChevronDown size={15}/></button>
     {open&&<div className="pop">{options.map(v=><button type="button" key={v} onClick={()=>{onPick(v);setOpen(false)}}>{v}{v===value&&<Check size={16}/>}</button>)}</div>}
   </div>
 }
 export function ItemTile({piece,click,mini=false,showSample=false,selected}:{selected?:boolean,piece:Piece,click:()=>void,mini?:boolean,showSample?:boolean}){
-  return <div className="tile piece-wrap"><button className={"tile"+(piece.unavailable?" unavailable":"")} onClick={click} aria-pressed={selected} aria-label={piece.name}>
-    <div className="thumbnail"><PieceImage p={piece}/>{piece.unavailable?<span className="tag">Paused</span>:showSample&&piece.sample?<span className="tag">Sample</span>:null}</div>
+  return <div className="tile piece-wrap"><button className={"tile"+(!availableForMatching(piece)?" unavailable":"")} onClick={click} aria-pressed={selected} aria-label={piece.name}>
+    <div className="thumbnail"><PieceImage p={piece}/>{piece.inLaundry?<span className="tag">In laundry</span>:piece.unavailable?<span className="tag">Paused</span>:showSample&&piece.sample?<span className="tag">Sample</span>:null}</div>
     {!mini&&<div className="tile-label"><span className="color" style={{backgroundColor:palette[piece.color]}}/>{piece.name}</div>}
     {!mini&&sizeText(piece)&&<div className="size-meta">{sizeText(piece)}</div>}
   </button>{!mini&&selected===undefined&&<Favorite p={piece}/>}</div>
 }
-export function matchesSearch(p:Piece,term:string){
-  const values=[p.name,p.color,p.kind,p.pattern,p.brand,p.size,p.fit,p.group].join(" ").toLowerCase()
-  return term.toLowerCase().trim().split(/\s+/).every(word=>values.includes(word))
+type PictureSource={photo?:Photo;hint?:TypeHint}
+export function TypeFinder({items,value,select,current="All",chooser,disabled,photo,hint}:PictureSource&{chooser?:string;disabled?:boolean;current?:string;items:Piece[];value:string;select:(kind:string,button:HTMLButtonElement)=>void}){
+  const [open,show]=useState(false)
+  const [term,type]=useState("")
+  const trigger=useRef<HTMLButtonElement>(null)
+  const [scope,setScope]=useState("")
+  const {options,selected,filters,accessorySections}=browseIndex(open?items:[],term,scope,!!chooser)
+  const rows=options.flatMap(section=>section.rows)
+  const count=rows.length
+  const hasPreview=!!(open&&chooser&&photo)
+  const closest=hasPreview&&!term.trim()?pictureMatches(photo,hint,rows.map(r=>r.kind),!!selected):[]
+  const sections=closest.length?[
+    {group:selected?"Suggested in "+selected:"Suggested types",rows:closest.map(k=>rows.find(r=>r.kind===k)!)},
+    ...options.map(o=>({...o,rows:o.rows.filter(r=>!closest.includes(r.kind))})).filter(o=>o.rows.length)
+  ]:options
+  function close(){show(false);type("")}
+  function pick(kind:string){
+    const button=trigger.current
+    close()
+    if(button)select(kind,button)
+  }
+  if(!items.length&&!value)return null
+  const heading=chooser?"Choose item type":"Browse by type"
+  const dialog=open&&<Modal title={heading} wide close={close}>
+      <div className="type-library" onKeyDown={e=>{
+        if(chooser&&e.key==="Enter"&&e.target instanceof HTMLInputElement&&!e.nativeEvent.isComposing){
+          e.preventDefault()
+          if(count===1)pick(options[0].rows[0].kind)
+        }
+      }}>
+        <div className="type-heading">
+          {hasPreview&&<img className="type-original" src={photo.url} alt="Item being identified"/>}
+          <h2>{heading}</h2>
+          <span role="status">{count} {count===1?"type":"types"}{term?" found":selected?" in "+selected:chooser?" · Pick a picture":" in this collection"}</span>
+          <div className="type-tools">
+            <div className="select">
+              <select aria-label="Browse category or accessory group" value={selected} onChange={e=>setScope(e.target.value)}>
+                {filters.map(f=><option key={f.group} value={f.group}>{f.group||"All types"} ({f.count})</option>)}
+                {accessorySections.length>0&&<optgroup label="Accessory groups">
+                  {accessorySections.map(g=><option key={g.group} value={g.group}>{g.group} ({g.rows.length})</option>)}
+                </optgroup>}
+              </select><ChevronDown size={16}/>
+            </div>
+            <SearchBox label={chooser?"Search types, e.g. kemeja":"Search types or pieces"} term={term} change={type}/>
+          </div>
+        </div>
+        <div className="type-groups" key={JSON.stringify([selected,term])}>
+          {sections.map(({group,rows})=><section key={group}><h3>{group}</h3>
+            <div>{rows.map(({kind,example,count})=><button type="button" key={kind} onClick={()=>pick(kind)} aria-label={(chooser?"Choose ":"Show ")+kind} aria-pressed={chooser?kind===value:undefined}>
+              <span className="tiny"><PieceImage p={example}/></span><span>{kind}{!chooser&&count>1&&<small> × {count}</small>}</span>
+            </button>)}</div>
+          </section>)}
+          {!options.length&&<p className="no-result">No matching types{selected?" in "+selected:""}. <button type="button" className="text" onClick={()=>{setScope("");type("")}}>Show all types</button></p>}
+        </div>
+      </div>
+    </Modal>
+  return <>
+    {chooser?<button type="button" className="picture-types" ref={trigger} aria-label={chooser} title={chooser} aria-haspopup="dialog" disabled={disabled}
+      onClick={()=>{setScope("");show(true)}}><Images size={18}/><span>By picture</span></button>:
+      <button type="button" ref={trigger} className="pill by-kind" onClick={()=>{if(value)pick("");else{setScope(current);show(true)}}} aria-label={value?"Clear type filter, "+value:"Browse by type"} aria-pressed={!!value}>
+        {value?<>{value}<X size={14}/></>:<><ListFilter size={16}/>Types</>}
+      </button>}
+    {dialog&&(chooser?createPortal(dialog,document.body):dialog)}
+  </>
+}
+
+export function ChooseType({value,label,choose,disabled=false,placeholder="Choose item type",photo,hint}:PictureSource&{value:string;label:string;choose:(kind:string)=>void;disabled?:boolean;placeholder?:string}){
+  return <div className="choose-type">
+    <span className="select"><select aria-label={label} disabled={disabled} value={value} onChange={e=>choose(e.currentTarget.value)}>
+      {!value&&<option value="" disabled>{placeholder}</option>}
+      {typeMenu.map(g=><optgroup key={g.group} label={g.group}>{g.types.map(k=><option key={k}>{k}</option>)}</optgroup>)}
+    </select><ChevronDown size={16}/></span>
+    <TypeFinder items={typeExamples} photo={photo} hint={hint} value={value} disabled={disabled} chooser={label+" by picture"} select={choose}/>
+  </div>
 }
 export function SearchBox({term,change,label="Search items"}:{term:string;change:(text:string)=>void;label?:string}){
   return <div className="search">
@@ -120,84 +227,139 @@ export function SearchBox({term,change,label="Search items"}:{term:string;change
     {term&&<button type="button" aria-label="Clear search" className="clear-query" onClick={()=>change("")}><X size={16}/></button>}
   </div>
 }
-type Manage={save:(pieces:Piece[],paused:boolean)=>Promise<boolean>;busy:boolean}
-export function Collection({items,choose,mini=false,mixed=false,add,selected,manage}:{manage?:Manage;selected?:string[];items:Piece[],choose:(p:Piece)=>void,mini?:boolean,mixed?:boolean,add?:()=>void}){
+type Manage={remove:(pieces:Piece[])=>void;laundry?:(pieces:Piece[],inLaundry:boolean)=>Promise<boolean>;save:(pieces:Piece[],paused:boolean)=>Promise<boolean>;busy:boolean}
+export function Collection({items,choose,mini=false,mixed=false,selected,manage}:{manage?:Manage;selected?:string[];items:Piece[],choose:(p:Piece)=>void,mini?:boolean,mixed?:boolean}){
   const [group,setGroup]=useState<Group|"All">("All")
   const [term,setTerm]=useState("")
-  const [status,setStatus]=useState<"All items"|"Available"|"Paused">("All items")
+  const [status,setStatus]=useState<"All items"|"Available"|"Paused"|"In laundry">("All items")
   const [picking,setPicking]=useState(false)
   const [ids,pick]=useState<string[]>([])
-  const filtered=items.filter(p=>(group==="All"||p.group===group)&&matchesSearch(p,term)
-    &&(status==="All items"||!!p.unavailable===(status==="Paused"))&&(!picking||!p.sample))
+  useEffect(()=>{
+    if(!picking||!ids.length)return
+    const existing=new Set(items.filter(p=>!p.sample).map(p=>p.id))
+    const remaining=ids.filter(id=>existing.has(id))
+    if(remaining.length===ids.length)return
+    pick(remaining)
+    if(!remaining.length)setPicking(false)
+  },[items,picking,ids])
+  const [kind,selectKind]=useState("")
+  const pool=picking?items.filter(p=>!p.sample):items
+  const exact=kind&&pool.some(p=>p.kind===kind)?kind:""
+  const matches=pool.filter(p=>matchesSearch(p,term)
+    &&(status==="All items"||(status==="In laundry"?p.inLaundry:status==="Available"?availableForMatching(p):p.unavailable)))
+  const filtered=matches.filter(p=>exact?p.kind===exact:group==="All"||p.group===group)
   const chosen=items.filter(p=>!p.sample&&ids.includes(p.id))
   const every=filtered.length>0&&filtered.every(p=>ids.includes(p.id))
   const hidden=chosen.filter(p=>!filtered.some(f=>f.id===p.id)).length
-  function reset(){setTerm("");setGroup("All");setStatus("All items")}
+  function reset(){selectKind("");setTerm("");setGroup("All");setStatus("All items")}
   function toggle(){setPicking(!picking);pick([])}
   function change(p:Piece){pick(ids.includes(p.id)?ids.filter(id=>id!==p.id):[...ids,p.id])}
+  async function wash(inLaundry:boolean){
+    if(await manage?.laundry?.(chosen.filter(p=>!!p.inLaundry!==inLaundry),inLaundry))toggle()
+  }
   async function update(paused:boolean){
     if(await manage?.save(chosen.filter(p=>!!p.unavailable!==paused),paused))toggle()
   }
   return <>
-    <div className={"collection-bar"+(mini?" small":"")}>
-      <div className="pills">{(["All",...groups.filter(g=>g!=="One-pieces"||items.some(p=>p.group===g))] as const).map(g=><button className="pill" aria-pressed={group===g} key={g} onClick={()=>setGroup(g)}>{g}</button>)}</div>
-      <SearchBox term={term} change={setTerm}/>
+    <div className={"collection-bar"+(mini?" small":" browse-bar")}>
+      <div className="pills" role="group" aria-label="Filter by category">
+        {!mini&&<TypeFinder current={group} items={pool} value={exact} select={k=>{reset();selectKind(k)}}/>}
+        {(["All",...groups.filter(g=>g!=="One-pieces"||items.some(p=>p.group===g))] as const).map(g=><button className="pill" aria-pressed={!exact&&group===g} key={g} onClick={e=>{selectKind("");setGroup(g);e.currentTarget.scrollIntoView({block:"nearest",inline:"nearest"})}}>{g}{!mini&&<small>{g==="All"?matches.length:matches.filter(p=>p.group===g).length}</small>}</button>)}</div>
+      <SearchBox term={term} change={setTerm} label={mini?"Search items":"Name, brand, color or size"}/>
     </div>
+    <span className="only-read" role="status">{filtered.length>0?filtered.length+(filtered.length===1?" result":" results"):""}</span>
     {manage&&<div className="closet-filter">
-      <Menu className="availability" value={status} label={status+" · "+filtered.length} options={["All items","Available","Paused"] as const} onPick={setStatus}/>
+      <Menu className="availability" value={status} label={status+" · "+filtered.length} options={manage.laundry?["All items","Available","Paused","In laundry"] as const:["All items","Available","Paused"] as const} onPick={setStatus}/>
       <button className="text" onClick={toggle}>{picking?"Cancel":"Select items"}</button>
     </div>}
     {manage&&picking&&<div className="closet-batch">
-      <span>Pause matching to keep clothes out of suggestions. Only your own pieces can be selected.</span>
-      <button className="text" disabled={!filtered.length} onClick={()=>pick(every?ids.filter(id=>!filtered.some(p=>p.id===id)):[...new Set([...ids,...filtered.map(p=>p.id)])])}>{every?"Deselect shown":"Select shown"}</button>
+      <span>Only your clothes can be selected. Selections stay when you change filters.</span>
+      <button className="text" disabled={!filtered.length} onClick={()=>pick(every?ids.filter(id=>!filtered.some(p=>p.id===id)):[...new Set([...ids,...filtered.map(p=>p.id)])])}>{every?"Deselect shown":"Select all shown"} ({filtered.length})</button>
     </div>}
-    {filtered.length===0?<div className="no-result">No matching items. <button className="text" onClick={reset}>Clear filters</button></div>:
+    {filtered.length===0?<div className="no-result" role="status">No items match these filters. <button className="text" onClick={reset}>Clear filters</button></div>:
     <div className={"collection"+(mini?" picker":"")}>
-      {add&&!picking&&<button className="new-tile" onClick={add}><span><Plus/>Add item</span></button>}
+
       {filtered.map(p=><ItemTile piece={p} key={p.id} click={()=>picking?change(p):choose(p)} showSample={mixed} selected={picking?ids.includes(p.id):selected?.includes(p.id)}/>)}
     </div>}
-    {manage&&picking&&<div className="selection-dock">
+    {manage&&picking&&<div className="selection-dock clothes-actions">
       <b role="status">{chosen.length} selected{hidden>0?" ("+hidden+" hidden)":""}</b>
-      <button className="text" onClick={toggle}>Cancel</button>
-      <button className="btn outline" disabled={manage.busy||chosen.length>100||!chosen.some(p=>p.unavailable)} onClick={()=>update(false)}>Resume</button>
-      <button className="btn primary" disabled={manage.busy||chosen.length>100||!chosen.some(p=>!p.unavailable)} onClick={()=>update(true)}>Pause</button>
-      {chosen.length>100&&<small>Select up to 100 pieces at once.</small>}
+      {chosen.length>0?<button className="text" onClick={()=>pick([])}>Clear selection</button>:<button className="text" onClick={toggle}>Cancel</button>}
+      {manage.laundry&&chosen.some(p=>!p.inLaundry)&&<button className="btn outline wash-action" disabled={manage.busy||chosen.length>100} onClick={()=>wash(true)}>Send to laundry</button>}
+      {manage.laundry&&chosen.some(p=>p.inLaundry)&&<button className="btn outline wash-action" disabled={manage.busy||chosen.length>100} onClick={()=>wash(false)}>Mark clean</button>}
+      {chosen.some(p=>p.unavailable)&&<button className="btn outline" disabled={manage.busy||chosen.length>100} onClick={()=>update(false)}>Resume</button>}
+      {chosen.some(p=>!p.unavailable)&&<button className="btn outline" disabled={manage.busy||chosen.length>100} onClick={()=>update(true)}>Pause</button>}
+      <button className="btn tools-trash" disabled={manage.busy||!chosen.length} onClick={()=>manage.remove(chosen)}><Trash2 size={16}/>Delete selected</button>
+      {chosen.length>100&&<small>Pause, resume and laundry actions are limited to 100 items at a time.</small>}
     </div>}
   </>
 }
 function Select({label,children,value,change}:{label:string,children:ReactNode,value:string,change:(value:string)=>void}){
   return <label className="field">{label}<span className="select"><select value={value} onChange={e=>change(e.target.value)}>{children}</select><ChevronDown size={16}/></span></label>
 }
-export function EditItem({section,piece,submit,remove,busy,affected,pieces,profiles,shopping=false,bulk}:{bulk?:(files:File[],target:Section,worn:boolean)=>void;shopping?:boolean;pieces:Piece[],profiles:Partial<Record<Section,Profile>>,section:Section,piece?:Piece,submit:(p:Piece,file?:Blob)=>void,remove:()=>void,busy:boolean,affected:boolean}){
+export function EditItem({section,tagging=true,entry,avatarSection=section,preview3D=true,piece,submit,remove,busy,affected,pieces,profiles,shopping=false,bulk}:{tagging?:boolean;entry?:"link"|"worn";avatarSection?:Section;preview3D?:boolean;bulk?:(files:File[],target:Section,worn:boolean)=>void;shopping?:boolean;pieces:Piece[],profiles:Partial<Record<Section,Profile>>,section:Section,piece?:Piece,submit:(p:Piece,file?:Blob,edit?:BackEdit)=>void,remove:()=>void,busy:boolean,affected:boolean}){
   const [target,setTarget]=useState<Section>(piece?sectionOf(piece):section)
-  const [kind,setKind]=useState(piece?.kind||"T-shirt")
+  const [kind,setKind]=useState(piece?.kind||"")
+  const [example,markExample]=useState(!!piece?.typeExample)
+  const [backEdit,changeBack]=useState<BackEdit>()
+  const [backOpen,openBack]=useState(false)
+  const [onBody,tryDraft]=useState(false)
+  const [newId]=useState(()=>crypto.randomUUID())
+  const [suggestion,suggest]=useState<TypeHint>()
+  const chosen=useRef(!!piece)
+  const [manualType,setManualType]=useState(!!piece)
+  const chosenColor=useRef(!!piece)
+  function chooseType(type:string){chosen.current=true;setManualType(true);setKind(type)}
+  function detect(image:Processed){
+    markExample(false)
+    const selected=image.cutout??image.original
+    if(!chosenColor.current)setColor(selected.color)
+    const hint=identify(selected,image.sourceName??"",pieces.filter(p=>p.id!==piece?.id))
+    suggest(hint)
+    if(!chosen.current)setKind(hint.kind)
+  }
   const [price,setPrice]=useState(piece?.price?.toString()??"")
   const [brand,setBrand]=useState(piece?.brand||"")
   const [size,setSize]=useState(piece?.size||"")
   const [rawCm,setCm]=useState<SizeInput>(()=>Object.fromEntries(Object.entries(piece?.garment??{}).map(([k,v])=>[k,String(v)])))
   const [name,setName]=useState(piece?.name||"")
   const [color,setColor]=useState<Color>(piece?.color||"White")
+  const [fabric,setFabric]=useState(piece?.fabricFamily)
   const [fit,setFit]=useState<Piece["fit"]>(piece?.fit||"Regular")
   const [pattern,setPattern]=useState<Piece["pattern"]>(piece?.pattern||"Solid")
   const [photo,setPhoto]=useState<Processed>()
   const [vector,showVector]=useState(false)
   const [refine,editMask]=useState<"brush"|"worn">()
   const [pending,stage]=useState<Processed>()
-  const [worn,wear]=useState(false)
-  const [enterLink,openLink]=useState(false)
+  const [worn,wear]=useState(entry==="worn")
+  const [enterLink,openLink]=useState(entry==="link")
   const [url,typeLink]=useState("")
   const abort=useRef<AbortController|null>(null)
   const mounted=useRef(true)
   useEffect(()=>{mounted.current=true;return ()=>{mounted.current=false;abort.current?.abort()}},[])
   const [changed,dirty]=useState(false)
+  const [confirmBulk,askBulk]=useState<File[]>()
+  function switchToBulk(files:File[]){
+    if(!bulk||working||busy)return
+    if(unsaved)askBulk(files)
+    else bulk(files,target,worn)
+  }
   const [working,setWorking]=useState(false)
   const [error,setError]=useState("")
   const [deleting,setDeleting]=useState(false)
   const input=useRef<HTMLInputElement>(null)
-  const current=photo?.cutout||photo?.original
-  const src=current?.url||(piece&&picture(piece))
   const group=groupOf(kind)
+  const canDrape=!!kind&&group!=="Shoes"&&group!=="Accessories"
+  const fabricFamily=canDrape?fabric:undefined
   const {garment,errors}=parseCm(rawCm,group,kind)
+  // Switching the input convention alone doesn't change the saved piece.
+  const snapshot=JSON.stringify([target,kind,example,price,brand,size,errors.length?rawCm:garment,name,color,fit,pattern,fabricFamily])
+  const initial=useRef(snapshot)
+  const unsaved=!!backEdit||changed||initial.current!==snapshot||!!pending||!!(enterLink&&url.trim())
+  const current=photo?.cutout||photo?.original
+  const outlineKey=changed?current?.quality?.key:piece?.imageKey??current?.quality?.key
+  const src=current?.url||(piece&&picture(piece))
+  const warning=changed?concerns(current?.quality,kind,!!photo?.cutout):[]
+  const match=changed?duplicate(current?.quality?.key,pieces,piece?.id):undefined
   const raw=photo?.original.url,clean=photo?.cutout?.url
   useEffect(()=>()=>{if(raw)URL.revokeObjectURL(raw)},[raw])
   useEffect(()=>()=>{if(clean)URL.revokeObjectURL(clean)},[clean])
@@ -222,13 +384,17 @@ export function EditItem({section,piece,submit,remove,busy,affected,pieces,profi
   }
   useEffect(()=>()=>discard(),[])
   async function load(file?:File|string){
-    if(!file||working||busy)return
-    setWorking(true);setError("")
+    if(working||busy)return
+    if(!file){setError("Drop an image file or use a direct HTTPS image link.");return}
+    const problem=typeof file==="string"?addressProblem(file):photoProblem(file)
+    if(problem){setError(problem);return}
+    if(typeof file==="string"&&!navigator.onLine){setError("You’re offline. Reconnect or choose a photo from this device.");return}
+    tryDraft(false);setWorking(true);setError("")
     try{
       let blob:Blob
       if(typeof file==="string"){
         abort.current=new AbortController()
-        const res=await fetch("/api/import-photo",{method:"POST",headers:{"Content-Type":"text/plain","x-drape":"import-photo"},body:file.trim(),cache:"no-store",signal:abort.current.signal})
+        const res=await fetch("/api/import-photo",{method:"POST",headers:{"Content-Type":"text/plain","x-drape":"import-photo"},body:file.trim(),cache:"no-store",signal:AbortSignal.any([abort.current.signal,AbortSignal.timeout(20000)])})
         if(!res.ok){
           const data=await res.json().catch(()=>({}))
           setError(res.status===401?"Sign in again to import a photo.":data.message||"Couldn’t load that link. Try another image.")
@@ -237,33 +403,50 @@ export function EditItem({section,piece,submit,remove,busy,affected,pieces,profi
         blob=await res.blob()
       }else blob=file
       const result=await processPhoto(blob)
-      if(!mounted.current){transient.current=result;discard();return}
+      result.sourceName=typeof file==="string"?new URL(file.trim()).pathname.split("/").at(-1):file.name
+      if(!mounted.current||abort.current?.signal.aborted){transient.current=result;discard();return}
       openLink(false);typeLink("");showVector(false)
       if(worn){transient.current=result;stage(result);editMask("worn")}
-      else{setPhoto(result);dirty(true);setColor((result.cutout||result.original).color)}
-    }catch{if(mounted.current)setError(typeof file==="string"?"Couldn’t open this photo. Some sites block direct imports. Try another link or upload the file.":"Please choose a JPG, PNG, AVIF or WebP photo under 30 MB.")}
-    finally{if(mounted.current)setWorking(false)}
+      else{setPhoto(result);dirty(true);detect(result)}
+    }catch(e){
+      if(!mounted.current||abort.current?.signal.aborted)return
+      setError(e instanceof Error&&e.name==="TimeoutError"?"Import timed out. Retry the link or upload a file.":typeof file==="string"?"Couldn’t open this photo. Some sites block imports. Try another link or upload the file.":"Couldn’t read this photo. Try a JPG, PNG, AVIF or WebP under 30 MB.")
+    }finally{abort.current=null;if(mounted.current)setWorking(false)}
   }
-  if(refine&&candidate)return <Refine image={candidate} worn={refine==="worn"} cancel={()=>{discard();stage(undefined);editMask(undefined)}} done={(alpha,cutout)=>{
+  if(refine&&candidate)return <div data-unsaved="true"><Refine image={candidate} worn={refine==="worn"} cancel={()=>{discard();stage(undefined);editMask(undefined)}} done={(alpha,cutout)=>{
     if(pending?.cutout)URL.revokeObjectURL(pending.cutout.url)
-    if(pending||refine==="worn"||!piece)setColor(cutout.color)
+    detect({...candidate,alpha,cutout})
     transient.current=undefined;stage(undefined)
     setPhoto({...candidate,alpha,cutout});editMask(undefined);dirty(true);setError("")
-  }}/>
+  }}/></div>
   if(deleting)return <div className="inset">
-    <h2>Delete this item?</h2><p className="muted">{piece?.name} and its photo will be removed, including this piece’s calendar history.{affected?" This will also remove outfits saved with this item.":""}</p>
-    <div className="footer"><button className="btn outline" onClick={()=>setDeleting(false)}>Cancel</button><button className="btn danger" disabled={busy} onClick={remove}>Delete item</button></div>
+    <h2>Move this item to Trash?</h2><p className="muted">{piece?.name} and its photos stay in Trash until you empty it. Linked calendar items{affected?" and saved outfits":""} will be hidden. Restore it in Wardrobe → Manage → Trash.</p>
+    <div className="footer"><button className="btn outline" onClick={()=>setDeleting(false)}>Cancel</button><button className="btn danger" disabled={busy} onClick={remove}>Move to Trash</button></div>
   </div>
-  const label=color+" "+kind.toLowerCase()
-  return <form className="inset" onSubmit={e=>{e.preventDefault()
+  const label=kind?color+" "+kind.toLowerCase():"Item name"
+  const hint=itemHint(busy,working,enterLink&&!!url.trim(),!shopping&&!src,kind,!!errors.length)
+  const eligible=!!kind&&supportsBack(group)&&!shopping
+  const panelPiece:Piece={...piece,id:piece?.id??newId,name:name.trim()||label,kind,group,pattern,color,fit,fabricFamily,section:target,size:size.trim(),brand:brand.trim(),garment}
+  const previewable=!shopping&&!!src&&!!kind&&!working&&!enterLink
+  const showDraft=previewable&&onBody
+  return <>
+  {backOpen&&eligible&&<BackDialog piece={panelPiece} initial={backEdit} close={()=>openBack(false)}
+    apply={next=>{changeBack(next);openBack(false)}}/>}
+  {confirmBulk&&bulk&&<Modal title="Switch to bulk add?" close={()=>askBulk(undefined)}>
+    <div className="inset"><h2>Switch to bulk add?</h2><p className="muted">Switching will discard the unsaved item in this editor.</p>
+      <div className="footer"><button autoFocus className="btn outline" onClick={()=>askBulk(undefined)}>Keep editing</button>
+        <button className="btn danger" onClick={()=>bulk(confirmBulk,target,worn)}>Discard and switch</button></div>
+    </div>
+  </Modal>}<form data-unsaved={unsaved} className="inset item-editor" onSubmit={e=>{e.preventDefault()
     if(working||busy)return
     if(enterLink&&url.trim()){void load(url);return}
     if(!shopping&&!src){setError("Add a photo to get started.");return}
+    if(!kind){setError("Choose an item type first.");return}
     if(errors.length)return
-    submit({id:piece?.id||crypto.randomUUID(),section:target,price:price?Number(price):undefined,brand:brand.trim()||undefined,size:size.trim()||undefined,garment,name:name.trim()||label,kind,group,color,pattern,fit,fitNote:piece?.kind===kind&&(piece.size??"")===size.trim()&&(piece.brand??"")===brand.trim()?piece?.fitNote:undefined,photo:piece?.photo,unavailable:piece?.unavailable},changed?current?.blob:undefined)
+    submit({id:piece?.id||newId,imageKey:changed||example?outlineKey:piece?.imageKey,typeExample:!shopping&&example||undefined,section:target,price:price?Number(price):undefined,brand:brand.trim()||undefined,size:size.trim()||undefined,garment,name:name.trim()||label,kind,group,color,pattern,fit,fabricFamily,fitNote:piece?.kind===kind&&(piece.size??"")===size.trim()&&(piece.brand??"")===brand.trim()?piece?.fitNote:undefined,photo:piece?.photo,unavailable:piece?.unavailable},changed?current?.blob:undefined,eligible?backEdit:undefined)
   }}>
-    <div className="editor-title"><h2>{shopping?"What are you considering?":piece?"Edit item":"Add an item"}</h2>{!shopping&&<SectionSwitch section={target} change={setTarget} disabled={busy}/>}</div>
-    <p className="muted">{shopping?"Choose the item type, color and fit. Photo and price are optional. Checking an item keeps it out of your wardrobe.":piece?"Update this piece in your wardrobe.":"Choose a photo or paste an image link. For a piece on a person, select Worn photo first."}</p>
+    <div className="editor-title"><h2>{shopping?"What are you considering?":piece?"Edit item":"Add an item"}</h2></div>
+    <p className="muted">{shopping?"Choose the item type, color and fit. Photo and price are optional. Checking an item keeps it out of your wardrobe.":piece?"Update this piece in your wardrobe.":"Upload a photo or paste a link, then check the suggested type and color. For clothing on a person, choose Worn photo first."}</p>
     <div className="editor with-size">
       <section className="photo-field">
         <div className="segments source-kind" role="group" aria-label="Photo type">
@@ -272,23 +455,32 @@ export function EditItem({section,piece,submit,remove,busy,affected,pieces,profi
         </div>
         <input type="file" multiple={!!bulk} accept="image/*" aria-label="Choose a photo" hidden ref={input} onChange={e=>{
           const files=Array.from(e.target.files??[])
-          if(bulk&&files.length>1)bulk(files,target,worn)
-          else load(files[0])
+          if(bulk&&files.length>1)switchToBulk(files)
+          else if(files[0])load(files[0])
           e.target.value=""
         }}/>
-        <button type="button" disabled={working} className={"upload"+(src?" loaded checker":"")} onClick={()=>input.current?.click()} onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();if(bulk&&e.dataTransfer.files.length>1){bulk(Array.from(e.dataTransfer.files),target,worn);return}load(e.dataTransfer.files[0]||e.dataTransfer.getData("text/uri-list")?.split("\n").find(line=>line.startsWith("https://")))}}>
-          {working?<LoaderCircle className="spin"/>:src?<>{vector&&clean?<VectorPreview src={clean}/>:<img alt="Preview" src={src}/>}<span className="replace"><Pencil size={15}/>Change photo</span></>:<><span className="camera"><ImagePlus size={29}/></span><strong>Upload photo</strong><small>{worn?"Mark the garment after upload":"Choose a file or drop it here"}</small></>}
-        </button>
-        {bulk&&<button type="button" disabled={working} className="image-link" onClick={()=>bulk([],target,worn)}><Plus size={16}/>Bulk add photos</button>}
-        <button type="button" disabled={working} onClick={()=>{openLink(!enterLink);setError("")}} aria-expanded={enterLink} className="image-link"><Link2 size={17}/>{enterLink?"Close image link":"Paste image link"}</button>
+        {previewable&&<div className="segments draft-tabs" role="group" aria-label="Item preview">
+          <button type="button" aria-pressed={!showDraft} onClick={()=>tryDraft(false)}>Photo</button>
+          <button type="button" aria-pressed={showDraft} onClick={()=>tryDraft(true)}><PersonStanding size={16}/>Preview on avatar</button>
+        </div>}
+        {showDraft?<DraftPreview piece={panelPiece} cutout={clean} avatar={avatarSection} profile={profiles[avatarSection]} rear={eligible?backEdit:undefined} start3D={preview3D} invalid={!!errors.length} returnToPhoto={()=>tryDraft(false)}/>:
+        <button type="button" disabled={working||busy} className={"upload"+(src?" loaded checker":"")} onClick={()=>input.current?.click()} onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();if(working||busy)return;if(!e.dataTransfer.files.length&&!e.dataTransfer.getData("text/uri-list")){setError("Drop an image file here or paste a direct photo link.");return}if(bulk&&e.dataTransfer.files.length>1){switchToBulk(Array.from(e.dataTransfer.files));return}load(e.dataTransfer.files[0]||e.dataTransfer.getData("text/uri-list")?.split("\n").find(line=>line.startsWith("https://")))}}>
+          {working?<LoaderCircle className="spin"/>:src?<>{vector&&clean?<VectorPreview src={clean}/>:<img alt="Preview" src={src}/>}<span className="replace"><Pencil size={15}/>Change photo</span></>:<><span className="camera"><ImagePlus size={29}/></span><strong>Upload photo</strong><small>{worn?"Mark the garment after upload":"Choose or drop a photo up to 30 MB"}</small></>}
+        </button>}
+        {error&&!enterLink&&<p role="alert" className="error upload-error">{error}</p>}
+        {bulk&&!showDraft&&<button type="button" disabled={working||busy} className="image-link" onClick={()=>switchToBulk([])}><Plus size={16}/>Bulk add photos</button>}
+        {!showDraft&&<button type="button" disabled={working} onClick={()=>{openLink(!enterLink);setError("")}} aria-expanded={enterLink} className="image-link"><Link2 size={17}/>{enterLink?"Close image link":"Paste image link"}</button>}
         {enterLink&&<div className="link-form">
           <label className="field">Image address
-            <span><input inputMode="url" autoFocus aria-label="Image address" autoComplete="off" value={url} maxLength={4096} disabled={working} onChange={e=>typeLink(e.target.value)} onKeyDown={e=>{if(e.key==="Enter"){e.preventDefault();if(url.trim())void load(url)}}} placeholder="https://…/shirt.webp"/>
+            <span><input inputMode="url" autoFocus aria-label="Image address" autoComplete="off" value={url} maxLength={4096} disabled={working} onChange={e=>{setError("");typeLink(e.target.value)}} aria-invalid={!!error} onKeyDown={e=>{if(e.key==="Enter"){e.preventDefault();if(url.trim())void load(url)}}} placeholder="https://…/shirt.webp"/>
             <button type="button" aria-label="Import photo" disabled={working||!url.trim()} onClick={()=>load(url)}><ArrowRight size={19}/></button></span>
           </label>
+          {error&&<p role="alert" className="error upload-error">{error}</p>}
           <p className="hint">Use Copy image address. Public HTTPS images up to 4 MB. JPG, PNG, WebP or AVIF.</p>
         </div>}
-        {photo&&!working&&<>
+        {photo&&!working&&!showDraft&&<>
+          {match&&<p className="review-warning" role="status">Possible duplicate of <b>{match.name}</b>. Save to keep both.</p>}
+          {clean&&warning.length>0&&<p className="review-warning">{warning.join(" ")}</p>}
           {!clean&&<p className="art-warning">We couldn’t isolate this piece. Refine the edges to get an SVG. Try-on uses a basic shape until then.</p>}
           <div className="art-tools">
             {clean&&<div className="segments">
@@ -298,31 +490,41 @@ export function EditItem({section,piece,submit,remove,busy,affected,pieces,profi
             <button className="text" type="button" onClick={()=>editMask("brush")}><Pencil size={15}/>Refine cutout</button>
           </div>
         </>}
-        {error&&<p role="alert" className="error">{error}</p>}
+        {working&&abort.current&&<button type="button" className="text" onClick={()=>abort.current?.abort()}>Cancel import</button>}
+        {eligible&&!working&&<PanelSummary piece={panelPiece} edit={backEdit} onOpen={()=>openBack(true)}/>}
+        {!eligible&&(piece?.rear?.image||backEdit?.file)&&<p role="status" className="review-warning">This category has no torso panel. Saving it will remove the back photo.</p>}
       </section>
       <section className="fields">
-        <Select label="Item type" value={kind} change={setKind}>{groups.map(g=><optgroup label={g} key={g}>{Object.keys(kinds[g]).map(k=><option key={k}>{k}</option>)}</optgroup>)}</Select>
+        <div className="field">Item type<ChooseType value={kind} label="Item type" choose={chooseType} photo={current} hint={suggestion}/></div>
+        <TypeSuggestion key={current?.url} quality={current?.quality} hint={suggestion} kind={kind} manual={manualType} confirm pick={chooseType}/>
+        {!shopping&&<ExampleChoice kind={kind} imageKey={outlineKey} value={example} change={markExample}/>}
         <div className="field"><div>Color <span className="color-name">{color}</span></div>
-          <div className="swatches">{colors.map(c=><button type="button" key={c} className="swatch" style={{background:palette[c]}} onClick={()=>setColor(c)} aria-pressed={c===color} aria-label={c} title={c}/>)}</div>
+          <div className="swatches">{colors.map(c=><button type="button" key={c} className="swatch" style={{background:palette[c]}} onClick={()=>{chosenColor.current=true;setColor(c)}} aria-pressed={c===color} aria-label={c} title={c}/>)}</div>
         </div>
         <div className="split">
           <Select label="Pattern" value={pattern} change={v=>setPattern(v as Piece["pattern"])}>{patterns.map(v=><option key={v}>{v}</option>)}</Select>
           {group!=="Shoes"&&group!=="Accessories"&&<Select label="Fit" value={fit} change={v=>setFit(v as Piece["fit"])}>{fits.map(v=><option key={v}>{v}</option>)}</Select>}
         </div>
+        {canDrape&&<Select label="Fabric behavior" value={fabricFamily??""} change={v=>setFabric(v?v as FabricFamily:undefined)}>
+          <option value="">Auto · {fabricNames[fabricFor(kind)]}</option>
+          {fabricFamilies.map(v=><option key={v} value={v}>{fabricNames[v]}</option>)}
+        </Select>}
         <div className="split">
           <label className="field">Name (optional)<input maxLength={70} value={name} placeholder={label} onChange={e=>setName(e.target.value)}/></label>
           <label className="field">Price (Rp)<input inputMode="numeric" placeholder="Optional" value={price?Number(price).toLocaleString("id-ID"):""} onChange={e=>setPrice(e.target.value.replace(/[^0-9]/g,"").slice(0,12))}/></label>
         </div>
-        <SizeEditor item={{section:target,brand,size,kind,group}} pieces={pieces} body={profiles[target]?.measurements}
+        {!shopping&&(tagging||piece)&&<ItemTag section={target} change={setTarget} disabled={busy}/>}
+        <SizeEditor item={{section:target,brand,size,kind,group}} pieces={pieces} body={profiles[avatarSection]?.measurements} usual={profiles[avatarSection]}
           brand={setBrand} size={setSize} raw={rawCm} change={setCm}/>
       </section>
     </div>
     {piece&&(target!==sectionOf(piece)||piece.group!==group||piece.kind!==kind)&&<p className="hint">If a calendar outfit can no longer include this piece, it will lose the piece and its wear record.</p>}
-    {affected&&piece&&piece.group===group&&target!==sectionOf(piece)&&<p className="error">Saved looks with this item will be hidden until all their pieces are in the same section.</p>}
+
     {affected&&piece?.group!==group&&<p className="error">Changing category will remove saved outfits containing this piece.</p>}
-    <div className="footer">
+    <div className="footer editor-actions">
+      <span role="status" id="item-hint">{hint}</span>
       {piece&&!shopping&&<button type="button" className="text delete" onClick={()=>setDeleting(true)}><Trash2 size={17}/>Delete</button>}
-      <button disabled={busy||working||errors.length>0||(enterLink&&!!url.trim())} type="submit" className="btn primary">{busy?<LoaderCircle className="spin" size={19}/>:piece?<Check size={19}/>:<Plus size={19}/>}{shopping?"Check my wardrobe":piece?target===section?"Save changes":"Move to "+target:"Add to wardrobe"}</button>
+      <button disabled={!!hint} aria-describedby="item-hint" type="submit" className="btn primary">{busy?<LoaderCircle className="spin" size={19}/>:piece?<Check size={19}/>:<Plus size={19}/>}{shopping?"Check my wardrobe":piece?target===section?"Save changes":"Move to "+target:"Add to wardrobe"}</button>
     </div>
-  </form>
+  </form></>
 }

@@ -4,13 +4,13 @@ import {Check,Plus,Smartphone} from "lucide-react"
 import {Modal} from "./ui"
 
 const steps=[
-  {title:"Welcome to Drape",text:"Your wardrobe travels with you. Sign in with the same account on your phone and laptop to see the clothes and outfits you save.",pieces:["olive","khaki","white"]},
+  {title:"Welcome to Drape",text:"Start with your own clothes or try the samples. To choose your avatar and which clothes you see, tap your initials and open Profile in Settings.",pieces:["olive","khaki","white"]},
   {title:"Add your clothes",text:"Upload a photo, paste a link or use Bulk add for several items. If someone is wearing it, choose Worn photo first. Mark the garment, preview the cutout, then confirm the details.",pieces:["oxford","denim","cap"]},
-  {title:"Find a combination",text:"Start with a top and bottoms. In Mix & Match, choose an occasion or lock a favorite piece. Save a look with the heart, or try sample clothes before uploading yours.",pieces:["rose","satin","purse"]},
-  {title:"Create your avatar",text:"In Dressing Room, open Edit avatar and choose From photo. Try a sample or preview your own selfie and full-body photo. Check your measurements, then save your avatar. Drag to turn it.",pieces:["plain","denim","white"]},
-  {title:"Make it yours",text:"Try Complete look and Styling tips in Dressing Room. Choose As outer for an open shirt over a tee. Open More for saved looks, Calendar, Pack a trip and Shopping. Tap your initials to install Drape.",pieces:["knit","navy","watch"]},
+  {title:"Find a combination",text:"Combine pieces from any collection. Pin your favorites, pick an occasion and use Complete look to try up to three combinations.",pieces:["rose","satin","purse"]},
+  {title:"Create your avatar",text:"In the dressing room, open Edit avatar to adjust measurements or use a photo. In 3D, drag to turn or tap the pose name. In 2D, use Front and Back. The back is estimated unless you supply a picture.",pieces:["plain","denim","white"]},
+  {title:"Make it yours",text:"Try Complete look and Styling tips in Dressing Room. Choose As outer for an open shirt over a tee. Tap your initials for Settings. You can switch collections, turn on optional laundry tracking, or install Drape under Account & sync.",pieces:["knit","navy","watch"]},
 ]
-export function Tutorial({finish,busy,failed}:{finish:(action:"samples"|"close"|"add")=>void;busy:boolean;failed:boolean}){
+export function Tutorial({samplesHidden,finish,busy,failed}:{samplesHidden?:boolean;finish:(action:"samples"|"close"|"add")=>void;busy:boolean;failed:boolean}){
   const [step,set]=useState(0)
   const {title,text,pieces}=steps[step]
   const last=step===steps.length-1
@@ -26,11 +26,10 @@ export function Tutorial({finish,busy,failed}:{finish:(action:"samples"|"close"|
       <div aria-live="polite"><span className="tour-count">Getting started · {step+1} of {steps.length}</span>
         <h2>{title}</h2><p>{text}</p>
       </div>
-      {step===0&&<div className="tour-tip"><Smartphone size={17}/>You can replay this guide from your account.</div>}
       {failed&&<p role="alert">Couldn’t save your progress. Reconnect and try again.</p>}
       {last?<div className="tour-final">
         <button className="btn primary" disabled={busy} onClick={()=>finish("add")}><Plus size={17}/>Add an item</button>
-        <button className="btn outline" disabled={busy} onClick={()=>finish("samples")}>Try samples</button>
+        {!samplesHidden&&<button className="btn outline" disabled={busy} onClick={()=>finish("samples")}>Try samples</button>}
       </div>:null}
       <div className="tour-actions">
         {step>0?<button className="text" disabled={busy} onClick={()=>set(step-1)}>Back</button>:null}

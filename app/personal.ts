@@ -1,7 +1,7 @@
 import {type Piece,type Section,sectionOf} from "./catalog"
 import type {CustomLook} from "./closet"
 import type {Measurements} from "./measure"
-import {chartFor,differences,dimensionsCm,sizeLabel} from "./sizing"
+import {labelFit,type UsualSizes,chartFor,differences,dimensionsCm,sizeLabel} from "./sizing"
 
 export const aesthetics=["Minimalist","Old money","Korean casual","Streetwear","Smart casual","Sporty"] as const
 export type Aesthetic=typeof aesthetics[number]
@@ -16,10 +16,12 @@ export const themes:Record<Aesthetic,{detail:string;kinds:string[];colors:string
 export const climates=["Mild","Hot","Rainy","Cold"] as const
 export type Climate=typeof climates[number]
 export type Rating={comfort:number;confidence:number;appearance:number}
-export type Vote={ids:string[];like:boolean;section:Section}
+export const passReasons=["Colors clash","Too formal","Too casual","Too many layers","Too many patterns","Just this combination"] as const
+export type PassReason=typeof passReasons[number]
+export type Vote={reason?:PassReason;outerShirt?:string;ids:string[];like:boolean;section:Section}
 export type Wish={item:Piece;priority:"High"|"Medium"|"Low"}
 export type Studio={votes:Vote[];wishes:Wish[]}
-export type Preferences={bias?:(p:Piece)=>number;pair?:(pieces:Piece[])=>number;collect?:boolean;climate?:Climate;styles?:Aesthetic[];favorites?:string[]}
+export type Preferences={completeWith?:Piece[];excluded?:Set<string>;bias?:(p:Piece)=>number;pair?:(pieces:Piece[])=>number;collect?:boolean;climate?:Climate;styles?:Aesthetic[];favorites?:string[]}
 export function affinity(p:Piece,styles:Aesthetic[]){
   return Math.max(0,...styles.map(style=>{
     const t=themes[style]
@@ -37,10 +39,10 @@ export function validDay(day:string){return /^\d{4}-\d{2}-\d{2}$/.test(day)&&day
 export const rupiah=(n:number)=>"Rp"+Math.round(n).toLocaleString("id-ID")
 export const prettyDay=(day:string)=>new Date(day+"T12:00:00").toLocaleDateString("en-GB",{day:"numeric",month:"short",year:"numeric"})
 export function wearInfo(item:Piece,entries:Entry[],today=dayKey()){
-  const worn=entries.filter(e=>e.worn&&e.section===sectionOf(item)&&e.day<=today&&e.ids.includes(item.id)).map(e=>e.day).sort()
+  const worn=entries.filter(e=>e.worn&&e.day<=today&&e.ids.includes(item.id)).map(e=>e.day).sort()
   return {count:worn.length,last:worn.at(-1),cost:worn.length&&item.price!==undefined?item.price/worn.length:undefined}
 }
-export function fitReport(piece:Piece,body?:Measurements){
+export function fitReport(piece:Piece,body?:Measurements,usual?:UsualSizes){
   const notes:string[]=[]
   const comparisons=differences(piece.garment,body)
   const tight:string[]=[],close:string[]=[],loose:string[]=[]
@@ -66,5 +68,7 @@ export function fitReport(piece:Piece,body?:Measurements){
       detail:compared.map(r=>dimensionsCm[r.field]+" "+body[r.field]+" cm · guide "+r.text+" cm").join(" / "),
       source:"Based on the brand’s body chart. Individual cuts vary.",caution:!!small.length}
   }
+  const relative=labelFit(piece,usual,body)
+  if(relative)return {title:relative.description,detail:relative.detail,source:relative.assumed?"Using M as a visual reference. Add your usual size in Body & sizes.":"Estimated from the size reference. Brands and cuts vary.",caution:false}
   return undefined
 }

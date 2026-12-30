@@ -12,6 +12,18 @@ import "./quick-actions.css";
 import "./nav.css";
 import "./front.css";
 import "./demo.css";
+import "./studio44.css";
+import "./review.css";
+import "./dressing.css";
+import "./experience.css";
+import "./panel-editor.css";
+import "./settings.css";
+import "./fitting.css";
+import "./wayfinding.css";
+import "./type-library.css";
+import "./phone.css";
+import "./after-add.css";
+import {Recovery} from "./feedback-ui";
 export const metadata: Metadata = {
   title: "Drape — Your personal wardrobe",
   description: "Collect your clothes and find your best outfits for any occasion.",
@@ -20,5 +32,5 @@ export const metadata: Metadata = {
 };
 export const viewport = {width:"device-width",initialScale:1,themeColor:"#ffffff"}
 export default function RootLayout({children}:{children:React.ReactNode}) {
-  return <html lang="en"><head><link rel="manifest" href="/manifest.webmanifest" crossOrigin="use-credentials"/></head><body>{children}</body></html>
+  return <html lang="en"><head><link rel="manifest" href="/manifest.webmanifest" crossOrigin="use-credentials"/></head><body><Recovery>{children}</Recovery></body></html>
 }

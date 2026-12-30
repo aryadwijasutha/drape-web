@@ -17,7 +17,7 @@ export function afterRemoval({entry,remove}:Removal,items:Piece[]):Entry|undefin
     for(const photo of [true,false])delete layout[transformKey(id,mode,photo)]
   }
   const title=entry.title===itemTitle(entry.ids,items)?itemTitle(ids,items):entry.title
-  return {...entry,ids,styling,layout,title}
+  return {...entry,suggested:undefined,ids,styling,layout,title}
 }
 export function countRemoved(changes:Removal[]){
   let outfits=0,pieces=0,worn=0
