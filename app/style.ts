@@ -252,32 +252,86 @@ export function rank(items:Piece[],focus:Focus,anchor:string|string[], favorites
     options:prefs.collect?sorted.slice(0,180).map(c=>formatLook(c.pieces,c.occasion,c.score)):undefined}
 }
 
-// Count distinct compatible partners across strong core looks. Do not
-// count the same pairing twice for multiple occasions.
-export function versatility(items:Piece[],onlyId?:string){
-  const pairs=new Map(items.map(p=>[p.id,new Set<string>()]))
-  {
-    const pool=items.filter(p=>availableForMatching(p))
-    const target=onlyId?pool.find(p=>p.id===onlyId):undefined
-    if(onlyId&&!target)return pairs
-    const bottoms=pool.filter(p=>p.group==="Bottoms")
-    const extras=pool.filter(p=>["Shoes","Accessories","Layers"].includes(p.group))
-    const eligible=new Map(pool.map(p=>[p,occasions.filter(o=>typeScore(p,o)>=3)]))
-    const consider=(pieces:Piece[],opts:readonly Occasion[])=>{
-      if(!opts.some(o=>evaluate(pieces,o)>=77))return
-      for(const p of pieces)for(const q of pieces)if(p!==q)pairs.get(p.id)!.add(q.id)
+// An outfit base is a top and bottom, or a one-piece with one companion.
+// More finishes and more occasions do not multiply a separates base.
+// Equivalent pieces share scoring work but retain distinct inventory IDs.
+type Family={item:Piece;ids:string[];occasions:Occasion[];count:number}
+export function* outfitScan(items:Piece[],partners?:true|string){
+  const pairs=new Map<string,Set<string>>()
+  const counts=new Map<string,number>()
+  const groups=new Map<string,Family>()
+  const only=typeof partners==="string"?partners:undefined
+  let target:Family|undefined
+  for(const p of items){
+    if(counts.has(p.id))continue
+    counts.set(p.id,0)
+    if(partners)pairs.set(p.id,new Set())
+    if(!availableForMatching(p))continue
+    const key=JSON.stringify([sectionOf(p),p.group,p.kind,p.color,p.pattern,p.fit])
+    let family=groups.get(key)
+    if(!family){
+      family={item:p,ids:[],occasions:occasions.filter(o=>typeScore(p,o)>=3),count:0}
+      groups.set(key,family)
     }
-    for(const p of pool.filter(p=>p.group==="Tops"||p.group==="One-pieces")){
-      const bases=p.group==="Tops"?bottoms.map(b=>[p,b]):[[p]]
-      for(const base of bases){
-        if(target&&!base.includes(target)&&!extras.includes(target))continue
-        const possible=eligible.get(p)!.filter(o=>base.every(v=>typeScore(v,o)>=3))
-        if(!possible.length||base.length===2&&colorCost(base[0].color,base[1].color)>10)continue
-        const mustAdd=target&&!base.includes(target)
-        if(!mustAdd&&base.length===2)consider(base,possible)
-        for(const extra of mustAdd?[target!]:extras)consider([...base,extra],possible.filter(o=>typeScore(extra,o)>=3))
+    family.ids.push(p.id)
+    if(p.id===only)target=family
+  }
+  if(only&&!target)return {counts,pairs}
+  const pool=[...groups.values()]
+  const bottoms=pool.filter(g=>g.item.group==="Bottoms")
+  const extras=pool.filter(g=>["Shoes","Accessories","Layers"].includes(g.item.group))
+  const extraTarget=target&&extras.includes(target)?target:undefined
+  const finishes=extraTarget?[extraTarget]:extras
+  const connect=(a:Family,b:Family)=>{
+    if(!partners)return
+    if(!target||a===target)for(const id of target?[only!]:a.ids)for(const other of b.ids)pairs.get(id)!.add(other)
+    if(!target||b===target)for(const id of target?[only!]:b.ids)for(const other of a.ids)pairs.get(id)!.add(other)
+  }
+  let steps=0
+  for(const t of pool){
+    if(t.item.group==="One-pieces"){
+      if(target&&t!==target&&!extraTarget)continue
+      for(const x of finishes){
+        if(++steps%96===0)yield
+        if(!t.occasions.some(o=>x.occasions.includes(o)&&evaluate([t.item,x.item],o)>=77))continue
+        t.count+=x.ids.length
+        x.count+=t.ids.length
+        connect(t,x)
+      }
+      continue
+    }
+    if(t.item.group!=="Tops")continue
+    for(const b of bottoms){
+      if(++steps%96===0)yield
+      if(target&&t!==target&&b!==target&&!extraTarget)continue
+      const possible=t.occasions.filter(o=>b.occasions.includes(o))
+      if(!possible.length||colorCost(t.item.color,b.item.color)>10)continue
+      const base=[t.item,b.item]
+      let strong=!extraTarget&&possible.some(o=>evaluate(base,o)>=77)
+      for(const x of finishes){
+        if(++steps%96===0)yield
+        if(!possible.some(o=>x.occasions.includes(o)&&evaluate([t.item,b.item,x.item],o)>=77))continue
+        strong=true
+        x.count+=t.ids.length*b.ids.length
+        connect(t,x)
+        connect(b,x)
+      }
+      if(strong){
+        t.count+=b.ids.length
+        b.count+=t.ids.length
+        connect(t,b)
       }
     }
   }
-  return pairs
+  for(const g of pool)for(const id of g.ids)counts.set(id,g.count)
+  return {counts,pairs}
+}
+
+// Item detail lists actual partners. Overview only needs the lighter counts.
+export function versatility(items:Piece[],onlyId?:string){
+  const scan=outfitScan(items,onlyId??true)
+  for(;;){
+    const step=scan.next()
+    if(step.done)return step.value.pairs
+  }
 }

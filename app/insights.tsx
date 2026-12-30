@@ -1,12 +1,12 @@
 "use client"
-import {useMemo,useState} from "react"
+import {useEffect,useMemo,useState} from "react"
 import {Check,LockKeyhole,X,Ruler,Heart,CalendarDays,Layers,Coins,History} from "lucide-react"
 import {type Piece,type Section,palette,type Color} from "./catalog"
 import {type Measurements} from "./measure"
 import type {UsualSizes} from "./sizing"
 import {type Aesthetic,aesthetics,themes,prettyDay,dayKey,confirmedDays,usage,fitReport,rupiah,type Personal} from "./personal"
 import {Modal,PieceImage,Collection} from "./ui"
-import {versatility} from "./style"
+import {outfitScan,versatility} from "./style"
 
 export function StyleEditor({styles,section,save,close,busy}:{styles:Aesthetic[];section:Section;save:(s:Aesthetic[])=>void;close:()=>void;busy:boolean}){
   const [choice,set]=useState(styles)
@@ -86,20 +86,41 @@ export function Pairings({p,items,pair}:{p:Piece;items:Piece[];pair:(q:Piece)=>v
 }
 const metrics=["Most versatile","Favorites","Most worn","Least worn","Cost per wear"] as const
 const icons=[Layers,Heart,CalendarDays,History,Coins]
+// Limit uninterrupted work on large wardrobes and stop as soon as the user
+// switches tabs or changes collection. No photos are sent off the device.
+function useOutfitCounts(items:Piece[],active:boolean){
+  const [finished,setFinished]=useState<{items:Piece[];counts:Map<string,number>}>()
+  useEffect(()=>{
+    if(!active||finished?.items===items)return
+    const scan=outfitScan(items)
+    let timer:ReturnType<typeof setTimeout>
+    function run(){
+      const until=performance.now()+6
+      do{
+        const step=scan.next()
+        if(step.done){setFinished({items,counts:step.value.counts});return}
+      }while(performance.now()<until)
+      timer=setTimeout(run,0)
+    }
+    timer=setTimeout(run,0)
+    return ()=>clearTimeout(timer)
+  },[items,active,finished])
+  return finished?.items===items?finished.counts:undefined
+}
 export function Insights({items,choose,data}:{items:Piece[];choose:(p:Piece)=>void;data:Personal}){
   const [tab,select]=useState<typeof metrics[number]>("Most versatile")
   const [more,show]=useState(false)
-  const pairs=useMemo(()=>versatility(items),[items])
+  const counts=useOutfitCounts(items,tab==="Most versatile")
   const today=dayKey()
   const days=useMemo(()=>confirmedDays(data.calendar,today),[data.calendar,today])
-  const rows=items.map(p=>({p,partners:pairs.get(p.id)?.size??0,...usage(p,days)}))
+  const rows=items.map(p=>({p,bases:counts?.get(p.id)??0,...usage(p,days)}))
   const fav=rows.filter(r=>data.favorites.includes(r.p.id))
   const active=tab==="Favorites"?fav:tab==="Most worn"?rows.filter(r=>r.count).sort((a,b)=>b.count-a.count):
     tab==="Least worn"?rows.sort((a,b)=>a.count-b.count||(a.last??"").localeCompare(b.last??"")):
     tab==="Cost per wear"?rows.filter(r=>r.cost!==undefined).sort((a,b)=>a.cost!-b.cost!):
-    rows.filter(r=>r.partners).sort((a,b)=>b.partners-a.partners)
+    rows.filter(r=>r.bases).sort((a,b)=>b.bases-a.bases)
   const help={
-    "Most versatile":"Ranked by how many other pieces work with each item in strong combinations across occasions. Unavailable items are excluded.",
+    "Most versatile":"Predicted combinations using available pieces. A top and bottom count once across all occasions and accessories. A one-piece counts once per matching companion.",
     "Most worn":"Days marked worn in Calendar. A piece counts once per day, even across several outfits.",
     "Least worn":"Unworn pieces come first, followed by the fewest days worn and oldest wear dates.",
     "Favorites":"Tap a heart on a piece to keep it here and give it a boost in Mix & Match.",
@@ -112,11 +133,11 @@ export function Insights({items,choose,data}:{items:Piece[];choose:(p:Piece)=>vo
       return <button className="pill" key={s} aria-pressed={s===tab} onClick={()=>{select(s);show(false)}}><Icon size={16}/>{s}{s==="Favorites"?" ("+fav.length+")":""}</button>
     })}</div>
     <p className="hint">{help[tab]}</p>
-    {active.length?<div className="insight-rows">{active.slice(0,more?undefined:6).map(({p,partners,count,last,cost})=>
+    {tab==="Most versatile"&&!counts?<p role="status" className="insight-empty">Checking combinations…</p>:active.length?<div className="insight-rows">{active.slice(0,more?undefined:6).map(({p,bases,count,last,cost})=>
       <button key={p.id} onClick={()=>choose(p)}>
         <span className="tiny"><PieceImage p={p}/></span>
-        <span><b>{p.name}</b><small>{tab==="Most versatile"?partners+" compatible "+(partners===1?"piece":"pieces"):tab==="Cost per wear"?rupiah(cost!)+" per wear · "+count+(count===1?" day":" days"):tab==="Favorites"?p.kind+(p.size?" · "+p.size:""):!last?"Never worn":count+(count===1?" day":" days")+" · "+prettyDay(last)}</small></span>
+        <span><b>{p.name}</b><small>{tab==="Most versatile"?bases+" outfit "+(bases===1?"base":"bases"):tab==="Cost per wear"?rupiah(cost!)+" per wear · "+count+(count===1?" day":" days"):tab==="Favorites"?p.kind+(p.size?" · "+p.size:""):!last?"Never worn":count+(count===1?" day":" days")+" · "+prettyDay(last)}</small></span>
         {data.favorites.includes(p.id)&&<Heart size={16} fill="#e84861" color="#e84861"/>}
-      </button>)}</div>:<p className="insight-empty">{tab==="Favorites"?"No favorite pieces yet.":tab==="Most versatile"?"Add a matching top and bottom or a dress and shoes to start.":tab==="Cost per wear"?"No priced pieces with logged wears yet.":"No outfits marked worn yet."}</p>}
+      </button>)}</div>:<p className="insight-empty">{tab==="Favorites"?"No favorite pieces yet.":tab==="Most versatile"?"No strong combinations yet. Try a top and bottom or a one-piece with shoes.":tab==="Cost per wear"?"No priced pieces with logged wears yet.":"No outfits marked worn yet."}</p>}
   </section>
 }
