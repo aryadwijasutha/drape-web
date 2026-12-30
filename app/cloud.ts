@@ -22,18 +22,23 @@ export function useCloud(){
   const [refreshing,setRefreshing]=useState(false)
   const [busy,setBusy]=useState(false)
   const lastRevision=useRef(-1)
+  const accountTag=useRef("")
   const writeLock=useRef(false)
   const ticket=useRef(0)
   const clear=useCallback((link="")=>{
     ticket.current++
+    lastRevision.current=-1;accountTag.current=""
     setSession(undefined);setSignIn(link);setError("");setRefreshing(false)
   },[])
-  const refresh=useCallback(async()=>{
+  const load=useCallback(async(checkOnly:boolean)=>{
     if(writeLock.current)return
     const current=++ticket.current
     setRefreshing(true)
     try{
-      const response=await fetch(api,{signal:AbortSignal.timeout(20000),cache:"no-store",credentials:"same-origin"})
+      const tag=accountTag.current,revision=lastRevision.current
+      const conditional=checkOnly&&!!tag&&Number.isSafeInteger(revision)&&revision>=0
+      const headers=conditional?{"X-Drape-Account":tag,"X-Drape-Revision":String(revision)}:undefined
+      const response=await fetch(api,{signal:AbortSignal.timeout(20000),cache:"no-store",credentials:"same-origin",headers})
       if(response.redirected||response.headers.get("content-type")?.includes("text/html")){
         if(current===ticket.current){clear();setError("Your session ended. Reopen Drape to sign in.")}
         return
@@ -44,10 +49,19 @@ export function useCloud(){
         return
       }
       if(!response.ok)throw Error()
-      const {account,wardrobe}=await response.json() as SignedIn
-      if(!account?.tag||!Array.isArray(wardrobe?.pieces))throw Error()
+      const payload=await response.json() as SignedIn|{unchanged:true;revision:number;account:Omit<Account,"name">}
       if(current!==ticket.current)return
+      if("unchanged" in payload){
+        if(!conditional||payload.unchanged!==true||payload.account?.tag!==tag||payload.revision!==revision)throw Error()
+        setSession(previous=>previous?.account.tag===tag&&previous.wardrobe.revision===revision
+          ?{...previous,account:{...payload.account,name:previous.account.name},checked:Date.now()}:previous)
+        setSignIn("");setError("")
+        return
+      }
+      const {account,wardrobe}=payload
+      if(!account?.tag||!Array.isArray(wardrobe?.pieces)||!Number.isSafeInteger(wardrobe.revision))throw Error()
       lastRevision.current=wardrobe.revision
+      accountTag.current=account.tag
       setSignIn("");setError("")
       setSession(previous=>{
         const unchanged=previous?.account.tag===account.tag&&JSON.stringify(previous.wardrobe)===JSON.stringify(wardrobe)
@@ -59,6 +73,8 @@ export function useCloud(){
       if(current===ticket.current)setRefreshing(false)
     }
   },[clear])
+  // A manual refresh always reloads everything, including after recovery.
+  const refresh=useCallback(()=>load(false),[load])
 
   useEffect(()=>{
     let mounted=true
@@ -66,7 +82,7 @@ export function useCloud(){
     let last=0
     const resume=()=>{
       if(document.visibilityState==="hidden"||Date.now()-last<800)return
-      last=Date.now();void refresh()
+      last=Date.now();void load(true)
     }
     function restore(e:PageTransitionEvent){
       if(e.persisted){clear();void refresh()}
@@ -89,7 +105,7 @@ export function useCloud(){
       document.removeEventListener("visibilitychange",resume)
       channel?.close()
     }
-  },[clear,refresh])
+  },[clear,refresh,load])
 
   async function save(body:object,file?:Blob,back?:Blob){
     if(!session)return

@@ -17,7 +17,7 @@ delete process.env.DRAPE_NOTIFY_FROM
 let immediate=false,mailError=false
 const notices=[]
 const tmp=mkdtempSync(resolve("tests/test-"))
-const photos=new Map(),states=new Map(),access=new Map()
+const photos=new Map(),states=new Map(),access=new Map(),readColumns=[]
 const email=id=>id+"@example.test"
 let policy="closed",member="pending",passwordChangedFor=null,recoverySentTo=null
 const records=[a,b].map(id=>({id,email:email(id),email_confirmed_at:"2026-01-01T00:00:00Z",app_metadata:{},user_metadata:{},aud:"authenticated",role:"authenticated"}))
@@ -120,7 +120,11 @@ globalThis.fetch=async(input,init)=>{
    assert.ok(user.id===a||member==="approved")
    const old=states.get(user.id)
    if(request.method!=="POST")assert.equal(url.searchParams.get("owner"),"eq."+user.id)
-   if(request.method==="GET")return Response.json(old?[old]:[])
+   if(request.method==="GET"){
+     const columns=url.searchParams.get("select")
+     readColumns.push(columns)
+     return Response.json(old?[columns==="revision"?{revision:old.revision}:old]:[])
+   }
    const changes=await request.json()
    if(request.method==="PATCH")assert.equal(url.searchParams.get("revision"),"eq."+old.revision)
    else assert.equal(changes.owner,user.id)
@@ -189,9 +193,9 @@ try{
    globalThis.testJar=jar
    return auth.POST(new Request(site+"/api/auth",{method:"POST",headers,body:JSON.stringify({mode,token,email:email(id),password:"test-password"})}))
  }
- const get=async(jar,img="")=>{
+ const get=async(jar,img="",headers={})=>{
    globalThis.testJar=jar
-   const res=await api.GET(new Request(site+"/api/wardrobe"+(img?"?image="+img:"")))
+   const res=await api.GET(new Request(site+"/api/wardrobe"+(img?"?image="+img:""),{headers}))
    assert.match(res.headers.get("cache-control"),/no-store/)
    return res
  }
@@ -226,6 +230,17 @@ try{
  assert.deepEqual(initial.wardrobe.member,{name:"",section:"Last used"})
  assert.equal(initial.wardrobe.guided,false)
  const tag=initial.account.tag
+ const checkFor=(jar,key,revision)=>get(jar,"",{"X-Drape-Account":key,"X-Drape-Revision":String(revision)})
+ const never=await (await checkFor(first,tag,0)).json()
+ assert.equal(never.unchanged,true)
+ assert.equal(never.revision,0)
+ assert.equal(never.wardrobe,undefined)
+ assert.equal(readColumns.at(-1),"revision")
+ assert.equal((await checkFor(fresh(),tag,0)).status,401)
+ for(const invalid of ["","-1","1.0","not-a-revision"," 005 ","999999999999999999999"]){
+   assert.deepEqual((await (await checkFor(first,tag,invalid)).json()).wardrobe,initial.wardrobe)
+   assert.equal(readColumns.at(-1),"entries,revision")
+ }
  assert.equal((await write(first,tag,{op:"tutorial"})).status,200)
  const shirt={id:crypto.randomUUID(),section:"Men",name:"Camp shirt",group:"Tops",kind:"Camp shirt",color:"Olive",fit:"Regular",pattern:"Solid"}
  const photo=readFileSync("public/pieces/olive.webp")
@@ -316,7 +331,7 @@ try{
  assert.equal((await changesAPI(other)).status,403)
  const release=await (await changesAPI(first)).json()
  const through=release.entries[0].id
- assert.equal(through,"95")
+ assert.equal(through,"96")
  assert.equal(release.entries.find(r=>r.id==="88").area,"Navigation")
  assert.equal(new Set(release.entries.map(r=>r.id)).size,release.entries.length)
  assert.equal(release.progress.account,tag)
@@ -364,13 +379,32 @@ try{
  const prefs={name:"Sam",section:"Women",photo:icon}
  const update={op:"member",member:prefs}
  const revision=(await read(first)).wardrobe.revision
+ const checkedReads=readColumns.length
+ const small=await (await checkFor(phone,tag,revision)).json()
+ assert.deepEqual(readColumns.slice(checkedReads),["revision"])
+ assert.equal(small.unchanged,true)
+ assert.equal(small.revision,revision)
+ assert.equal(small.account.admin,true)
+ assert.equal(small.account.tag,tag)
+ assert.equal(small.wardrobe,undefined)
+ assert.ok(!JSON.stringify(small).includes(shirt.id))
+ const wrong=await (await checkFor(other,tag,0)).json()
+ assert.equal(wrong.account.tag,outsider.account.tag)
+ assert.equal(wrong.account.admin,false)
+ assert.deepEqual(wrong.wardrobe,outsider.wardrobe)
+ assert.equal(readColumns.at(-1),"entries,revision")
  assert.equal((await write(fresh(),tag,update)).status,401)
  assert.equal((await write(other,tag,update)).status,409)
  for(const invalid of [{admin:true},{email:email(b)},{name:"a".repeat(51)},{photo:"https://example.test/p.jpg"},{photo:icon.repeat(500)},{section:"All"}]){
    assert.equal((await write(first,tag,{...update,member:{...prefs,...invalid}})).status,400)
  }
  assert.equal((await write(first,tag,{...update,member:{...prefs,name:" Sam "}})).status,200)
+ const changed=await (await checkFor(phone,tag,revision)).json()
+ assert.deepEqual(readColumns.slice(-2),["revision","entries,revision"])
  const checked=await read(phone)
+ assert.deepEqual(changed,checked)
+ assert.equal(changed.wardrobe.revision,revision+1)
+ console.log("Resume checks passed for empty, unchanged, changed, signed-out and switched accounts.")
  assert.equal(checked.account.name,"Sam")
  assert.equal(checked.account.email,email(a))
  assert.deepEqual(checked.wardrobe.member,prefs)

@@ -2,7 +2,7 @@ import {validPhoto} from "../../../lib/validate-photo"
 import {track} from "../../../lib/metrics"
 import {emptyMember} from "../../member"
 import {accountTag,headers,locked,identity,sameSite,signedOut} from "../../../lib/server"
-import {commit,readState,photoPath,storage,type Entries} from "../../../lib/records"
+import {commit,readState,readRevision,photoPath,storage,type Entries} from "../../../lib/records"
 import { type Piece, type Saved, groups, colors, fits, patterns, kinds, occasions, samples, women, sections, validOutfit, keyOf } from "../../catalog"
 import {applyFit,baseSettings,starts,withLaundry,type WardrobeSettings} from "../../preferences"
 import {defaultBack,supportsBack} from "../../back-panel"
@@ -228,9 +228,18 @@ export async function GET(req:Request){
       if(problem||!file)return error("Photo unavailable.",404)
       return new Response(file,{headers:{...headers,"Content-Type":"image/webp"}})
     }
+    // Recheck membership and role on every request, even when clothes
+    // stayed the same. Never use a client-supplied tag to select an owner.
+    const tag=await accountTag(owner)
+    const identityFields={tag,email,admin:session.admin,canReadChangelog:session.admin}
+    const known=req.headers.get("x-drape-revision")
+    if(req.headers.get("x-drape-account")===tag&&known!==null&&/^(0|[1-9]\d*)$/.test(known)&&Number.isSafeInteger(Number(known))){
+      const revision=await readRevision(db,owner)
+      if(revision===Number(known))return Response.json({unchanged:true,revision,account:identityFields},{headers})
+    }
     const state=await readState(db,owner)
     const wardrobe=view(records(state.entries))
-    const account={tag:await accountTag(owner),name:wardrobe.member.name||null,email,admin:session.admin,canReadChangelog:session.admin}
+    const account={...identityFields,name:wardrobe.member.name||null}
     return Response.json({account,wardrobe:{...wardrobe,revision:state.revision}},{headers})
   }catch{return error("Can’t load the wardrobe. Verify your Supabase setup and connection.",503)}
 }

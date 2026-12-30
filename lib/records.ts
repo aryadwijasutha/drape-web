@@ -5,6 +5,14 @@ export type State={entries:Entries;revision:number}
 export const storage=(db:SupabaseClient)=>db.storage.from("drape-photos")
 export const photoPath=(owner:string,id:string)=>owner+"/"+id+".webp"
 
+// Returning to an open tab normally only needs this one column. A missing
+// row represents an empty, never-saved wardrobe, just like readState.
+export async function readRevision(db:SupabaseClient,owner:string):Promise<number>{
+  const result=await db.from("drape_wardrobes").select("revision").eq("owner",owner).maybeSingle()
+  if(result.error)throw Error("Wardrobe is unavailable")
+  return result.data?.revision??0
+}
+
 export async function readState(db:SupabaseClient,owner:string):Promise<State>{
   const result=await db.from("drape_wardrobes").select("entries,revision").eq("owner",owner).maybeSingle()
   if(result.error)throw Error("Wardrobe is unavailable")
