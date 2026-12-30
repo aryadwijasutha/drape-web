@@ -1,4 +1,5 @@
 import {bounds,type Raster} from "./silhouette"
+import {handwear,socks} from "./extra-types"
 import type {Piece} from "./catalog"
 
 export type Quality={pair?:{fingers:number};aspect?:number;key?:string;openGrid?:string;edge:boolean;fragments:boolean;uneven:boolean;faint:boolean}
@@ -83,7 +84,7 @@ export function inspectPhoto(src:Raster,alpha:Uint8ClampedArray):Quality{
   // than a small detached patch of background. Count sustained finger
   // gaps near the top at the original resolution, before the 8x8 grid.
   let pair:Quality["pair"]
-  if(parts.length===2){
+  if(groups===2&&parts.length===2){
     const [a,b]=parts.sort((u,v)=>u.x-v.x)
     if(b.x-a.x>box.w*.27&&Math.abs(a.y-b.y)<box.h*.22&&
       Math.min(a.h,b.h)>.66*box.h&&Math.min(a.w,b.w)>.22*box.w&&Math.max(a.n,b.n)<Math.min(a.n,b.n)*2.3){
@@ -113,7 +114,7 @@ export function concerns(check:Quality|undefined,kind:string,isolated:boolean){
   const list:string[]=[]
   if(check.edge)list.push("An edge reaches the frame. Check for cropped fabric.")
   if(check.uneven&&/shirt|jacket|polo|tunic|blouse|sweater|hoodie|coat|blazer|dress|cardigan/i.test(kind))list.push("The upper edges look uneven. Check both sleeves.")
-  if(check.fragments&&!/shoes|sneakers|heels|sandals|boots|loafers|flats|trainers|wedges/i.test(kind))list.push("Separate shapes detected. Check for stray objects.")
+  if(check.fragments&&!(check.pair&&(handwear(kind)||socks(kind)))&&!/shoes|sneakers|heels|sandals|boots|loafers|flats|trainers|wedges/i.test(kind))list.push("Separate shapes detected. Check for stray objects.")
   if(check.faint)list.push("Uncertain outline. Check fine details and gaps.")
   return list
 }

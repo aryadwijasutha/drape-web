@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import {inspectPhoto,similarPhoto,concerns} from "../app/photo-review"
-import {reviewQueue,saveQueue,type Row} from "../app/import-queue"
+import {skipUpload,reviewQueue,saveQueue,type Row} from "../app/import-queue"
 import {samples} from "../app/catalog"
 import {silhouette} from "../app/silhouette"
 
@@ -33,6 +33,25 @@ async function run(){
   assert.equal(first[0].item.section,"Women")
   assert.deepEqual(first.map(x=>x.ready),[true,true,false])
   assert(first[2].flags[0].includes("duplicate"))
+  assert.equal(first[2].reference?.source,"Item 1")
+  const kept={...first[0].item,photo:"coat photo"}
+  const prior=reviewQueue([rows[2]],[kept],"Men")[0]
+  assert.equal(prior.reference?.other,"/api/wardrobe?image=coat%20photo")
+  assert.equal(prior.reference?.source,"In wardrobe")
+  assert.equal(reviewQueue([rows[2]],[{...kept,sample:true}],"Men")[0].reference,undefined)
+  const skip=skipUpload(rows,"shirt-a",true)
+  const reviewed=reviewQueue(skip,[],"Women")
+  assert(!reviewed[0].ready&&reviewed[2].ready&&!reviewed[2].reference)
+  const savedIds:string[]=[]
+  await saveQueue(reviewed,async item=>{savedIds.push(item.id);return true},()=>{})
+  assert.deepEqual(savedIds,["shirt-b","shirt-copy"])
+  const restored=skipUpload(skip,"shirt-a",false)
+  assert.deepEqual(restored[0].cm,rows[0].cm)
+  assert(reviewQueue(restored,[],"Women")[2].pending)
+  for(const unsafe of [{saved:true},{saveError:true},{problem:"failed"}]){
+    const r={...rows[2],...unsafe}
+    assert.equal(skipUpload([r],r.item.id,true)[0],r)
+  }
   const accepted={...rows[2],accepted:first[2].token}
   assert(reviewQueue([rows[0],rows[1],accepted],[],"Women")[2].ready)
   assert(!reviewQueue([rows[2]],[first[0].item],"Women")[0].ready)

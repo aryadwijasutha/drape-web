@@ -51,9 +51,9 @@ export function ReleaseList({entries,progress}:{entries:Release[];progress?:Prog
   const visible=findReleases(updatesAfter(entries,after),query,area,notes)
   function reset(){setWindow("");type("");setArea("");onlyNotes(false)}
   return <>
-    <div className="release-caption"><History size={17}/>Admin <span>/</span> Drape Web 4.4</div>
+    <div className="release-caption"><History size={17}/>Admin <span>/</span> Drape Web 4.5</div>
     <div className="release-title"><h1>Changelog</h1><span>Checkpoint {latest.id}</span></div>
-    <p className="release-lead">This release includes changes through checkpoint 90. Version numbers refer to the original development builds. {review&&<a href={"#cp-"+review.id} onClick={e=>{
+    <p className="release-lead">This release includes changes through checkpoint {latest.id}. Version numbers refer to the original development builds. {review&&<a href={"#cp-"+review.id} onClick={e=>{
       if(checkpointHash(location.hash)==="#"+review.id){e.preventDefault();type("#"+review.id);setArea("");onlyNotes(false);select(null)}
     }}>Beta review</a>}</p>
     {reviewState.summary(id=>{type("");setArea("");onlyNotes(false);setWindow(id)},!query&&!area&&!notes&&results?after:"")}

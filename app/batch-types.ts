@@ -3,7 +3,7 @@ import {checkSuggestedType,type Row} from "./import-queue"
 
 // Snapshot the IDs of the rows the user can actually see. Never use the
 // position of a photo in a filtered list to identify it.
-export const eligibleForType=(r:Row)=>!!r.preview&&!r.saved&&!r.problem
+export const eligibleForType=(r:Row)=>!!r.preview&&!r.skipped&&!r.saved&&!r.problem
 export function typeCandidates(rows:Row[],visible:Set<string>){
   return rows.flatMap((r,i)=>eligibleForType(r)&&visible.has(r.item.id)
     ?[{id:r.item.id,number:i+1,photo:r.preview!.url,kind:r.item.kind,check:checkSuggestedType(r),example:!!r.item.typeExample}]:[])

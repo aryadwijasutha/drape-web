@@ -1,5 +1,5 @@
 import assert from "node:assert/strict"
-import {inspectPhoto} from "../app/photo-review"
+import {concerns,inspectPhoto} from "../app/photo-review"
 import {identify} from "../app/identify"
 function photo(draw:(x:number,y:number)=>boolean){
   const width=240,height=240,data=new Uint8ClampedArray(4*width*height)
@@ -18,6 +18,12 @@ function pair(length:number,gap:boolean){
 const separated=pair(153,true),plain=pair(153,false)
 assert(separated.pair&&separated.pair.fingers>=6)
 assert.equal(plain.pair?.fingers,2)
+for(const kind of ["Fingerless gloves","Gloves","Mittens","Crew socks","Ankle socks","Knee-high socks"]){
+  assert(!concerns(plain,kind,true).some(s=>s.includes("Separate shapes")))
+  assert(concerns({...plain,edge:true},kind,true).some(s=>s.includes("edge")))
+  assert(concerns({...plain,pair:undefined},kind,true).some(s=>s.includes("Separate shapes")))
+}
+assert(concerns(plain,"Camp shirt",true).some(s=>s.includes("Separate shapes")))
 const hint=identify({quality:separated,color:"Gray"},"")
 assert([hint.kind,...hint.alternates].includes("Gloves"))
 const single=photo((x,y)=>x>39&&y>18&&x<181&&y<201||x>=209&&y>90&&y<134)

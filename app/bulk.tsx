@@ -13,7 +13,8 @@ import {Modal,ItemTag,ChooseType} from "./ui"
 
 import {BatchTypes} from "./batch-select"
 import {setBatchType,undoBatchType,typeCandidates,canUndoType,type TypeChange} from "./batch-types"
-import {reviewQueue,saveQueue,type Row} from "./import-queue"
+import {DuplicateReview} from "./duplicate-review"
+import {reviewQueue,saveQueue,skipUpload,type Row} from "./import-queue"
 import {WidthMode,Around} from "./width-mode"
 import {isGirth,widthName,dimensionsCm,measuresFor} from "./sizing"
 type Props={tagging?:boolean;owned:Piece[];files:File[];section:Section;worn:boolean;save:(item:Piece,file:Blob,edit?:BackEdit)=>Promise<boolean>;close:()=>void;finish:(count:number,section:Section)=>void}
@@ -38,12 +39,13 @@ export function BulkAdd({tagging=true,owned,files,section,worn,save,close,finish
   const input=useRef<HTMLInputElement>(null)
   const lock=useRef(false)
   const completed=rows.filter(r=>r.saved).length
-  const unsaved=rows.filter(r=>!r.saved)
+  const unsaved=rows.filter(r=>!r.saved&&!r.skipped)
+  const skipped=rows.filter(r=>r.skipped)
   const queue=reviewQueue(rows,owned,target)
   const activeRear=queue.find(q=>q.item.id===rearId)
   const ready=queue.filter(r=>r.ready)
-  const attention=queue.filter(r=>!r.ready&&!r.row.saved)
-  const visible=filter==="Ready"?ready:filter==="Review"?attention:queue
+  const attention=queue.filter(r=>!r.ready&&!r.row.saved&&!r.row.skipped)
+  const visible=filter==="Ready"?ready:filter==="Review"?attention:queue.filter(r=>!r.row.skipped)
   const shown=new Set(visible.map(q=>q.item.id))
   const candidates=typeCandidates(rows,shown)
   const remaining=lastType?rows.filter(r=>canUndoType(r,lastType)).length:0
@@ -178,17 +180,26 @@ export function BulkAdd({tagging=true,owned,files,section,worn,save,close,finish
       <p className="muted">Choose up to 24 photos, one piece per photo. Check the suggested types and colors. Save the ready items while the rest stay here.</p>
       <input ref={input} type="file" accept="image/*" multiple hidden aria-label="Choose multiple photos" onChange={e=>{void add(Array.from(e.target.files??[]));e.target.value=""}}/>
       <button disabled={!!working} type="button" className="batch-drop" onClick={()=>input.current?.click()} onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();void add(Array.from(e.dataTransfer.files))}}><Images size={22}/>{rows.length?"Add more photos":"Choose photos or drop them here"}</button>
-      {rows.length>0&&<div className="batch-tools"><div className="import-meter"><b>{completed} saved · {ready.length} ready · {attention.length} to review</b><progress aria-label="Items ready or saved" value={completed+ready.length} max={rows.length}/></div>{candidates.length>0&&<button type="button" className="text batch-together" disabled={!!working} onClick={()=>selectTypes(true)}><Images size={17}/>Set types together</button>}</div>}
+      {rows.length>0&&<div className="batch-tools"><div className="import-meter"><b>{completed} saved · {ready.length} ready · {attention.length} to review</b><progress aria-label="Items ready, saved or skipped" value={completed+ready.length+skipped.length} max={rows.length}/></div>{candidates.length>0&&<button type="button" className="text batch-together" disabled={!!working} onClick={()=>selectTypes(true)}><Images size={17}/>Set types together</button>}</div>}
+      {skipped.length>0&&<div className="skipped-files">
+        <b role="status">{skipped.length} skipped · excluded from saving</b>
+        {skipped.map(row=><div key={row.item.id}>
+          <span>Item {rows.indexOf(row)+1} · {row.item.name||row.file.name}</span>
+          <button type="button" className="text" aria-label={"Undo skip for item "+(rows.indexOf(row)+1)} disabled={!!working} onClick={()=>{
+            update(list=>skipUpload(list,row.item.id,false));show("All")
+          }}>Undo</button>
+        </div>)}
+      </div>}
       {lastType&&remaining>0&&<div className="batch-revert">
         <span role="status">{lastType.kind} applied · {remaining} {remaining===1?"item":"items"} can be restored</span>
         <button type="button" className="text" disabled={!!working} onClick={()=>{update(undoBatchType(rows,lastType));rememberType(undefined)}}>Undo</button>
       </div>}
       {!!rows.length&&<div className="segments queue-tabs" role="group" aria-label="Filter import queue">
-        {(["All","Review","Ready"] as const).map((name,i)=><button key={name} aria-pressed={name===filter} disabled={!!working} onClick={()=>show(name)}>{name} · {[rows.length,attention.length,ready.length][i]}</button>)}
+        {(["All","Review","Ready"] as const).map((name,i)=><button key={name} aria-pressed={name===filter} disabled={!!working} onClick={()=>show(name)}>{name} · {[rows.length-skipped.length,attention.length,ready.length][i]}</button>)}
       </div>}
       <fieldset disabled={!!working}>
-      {!!rows.length&&!visible.length&&<p className="muted">{filter==="Review"?"All checks done.":"No ready pieces yet."} <button className="text" onClick={()=>show("All")}>Show all</button></p>}
-      {visible.map(({row:r,index:i,pending,flags,token,errors,checkType})=>{
+      {filter!=="All"&&!!rows.length&&!visible.length&&<p className="muted">{filter==="Review"?"All checks done.":"No ready pieces yet."} <button className="text" onClick={()=>show("All")}>Show all</button></p>}
+      {visible.map(({row:r,index:i,pending,flags,token,errors,checkType,reference})=>{
         const {item:p}=r
         const select=(key:"color"|"fit"|"pattern",choices:readonly string[])=><span className="select"><select aria-label={"Item "+(i+1)+" "+key} value={p[key]} onChange={e=>fields(p.id,{[key]:e.target.value})}>{choices.map(v=><option key={v}>{v}</option>)}</select><ChevronDown size={14}/></span>
         return <div key={p.id} className="batch-row">
@@ -211,10 +222,12 @@ export function BulkAdd({tagging=true,owned,files,section,worn,save,close,finish
             </div></details>}
             {!!errors.length&&<span className="hint error">Use a positive number with up to two decimals. Flat widths go up to 200 cm, other measurements up to 400 cm.</span>}
             {r.saveError&&<b className="hint error">Unsaved. Preview again to retry.</b>}
+            {reference&&r.preview&&<DuplicateReview key={r.preview.url} current={r.preview.url} {...reference}
+              skip={r.saveError?undefined:()=>update(list=>skipUpload(list,p.id,true))}/>}
             {pending?<div className="review-warning"><TriangleAlert size={16}/><div>{flags.join(" ")}
               <div>{(!checkType||flags.length>1)&&<button className="text" onClick={()=>edit(r)}>{r.manual?"Select garment":"Edit cutout"}</button>}
               {checkType&&<button className="text" onClick={()=>fields(p.id,{kind:p.kind})}>Confirm {p.kind.toLowerCase()}</button>}
-              {!r.manual&&!checkType&&<button className="text" onClick={()=>patch(p.id,{accepted:token})}>Keep as is</button>}</div>
+              {!r.manual&&!checkType&&<button className="text" onClick={()=>patch(p.id,{accepted:token})}>{reference&&flags.length===1?"Keep both":"Keep as is"}</button>}</div>
             </div></div>:!p.kind?<span className="hint">Choose an item type.</span>:!errors.length&&<span className="hint queue-ok">Ready to save</span>}
 
           </div>}
@@ -224,7 +237,7 @@ export function BulkAdd({tagging=true,owned,files,section,worn,save,close,finish
       {error&&<p className="error" role="alert">{error}</p>}
       <div className="footer">
         {discard?<><span>Discard unsaved items?</span><button className="text" onClick={()=>ask(false)}>Keep editing</button><button className="btn danger" onClick={abandon}>Discard</button></>:<>
-          <span role="status">{working||(!rows.length?"Choose photos to get started.":attention.length&&!ready.length?"Open Review to finish the flagged items.":attention.length?attention.length+" will stay in Review.":"")}</span>
+          <span role="status">{working||(!rows.length?"Choose photos to get started.":skipped.length===rows.length?"All photos skipped. Undo or choose more.":attention.length&&!ready.length?"Open Review to finish the flagged items.":attention.length?attention.length+" will stay in Review.":"")}</span>
           <button className="btn outline" disabled={!!working} onClick={abandon}>{completed?"Done":"Cancel"}</button>
           <button className="btn primary" disabled={!!working||!ready.length} onClick={()=>{confirm(true);warn("")}}>{working?<LoaderCircle size={16} className="spin"/>:<Check size={16}/>}Preview {ready.length} {ready.length===1?"item":"items"}</button>
         </>}

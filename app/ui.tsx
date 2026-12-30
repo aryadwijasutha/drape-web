@@ -18,6 +18,7 @@ import {TypeSuggestion,ExampleChoice} from "./type-suggestion"
 import {processPhoto,storedPhoto,type Photo,type Processed} from "./photo"
 import {useArt,VectorPreview} from "./art"
 import {Favorite} from "./favorites"
+import {DuplicateReview} from "./duplicate-review"
 import {concerns,duplicate} from "./photo-review"
 import {Refine} from "./refine"
 import {SizeEditor} from "./size-ui"
@@ -480,6 +481,7 @@ export function EditItem({section,tagging=true,entry,avatarSection=section,previ
         </div>}
         {photo&&!working&&!showDraft&&<>
           {match&&<p className="review-warning" role="status">Possible duplicate of <b>{match.name}</b>. Save to keep both.</p>}
+          {match&&current&&<DuplicateReview current={current.url} name={match.name} source="In wardrobe" other={picture(match)}/>}
           {clean&&warning.length>0&&<p className="review-warning">{warning.join(" ")}</p>}
           {!clean&&<p className="art-warning">We couldn’t isolate this piece. Refine the edges to get an SVG. Try-on uses a basic shape until then.</p>}
           <div className="art-tools">
