@@ -316,7 +316,7 @@ try{
  assert.equal((await changesAPI(other)).status,403)
  const release=await (await changesAPI(first)).json()
  const through=release.entries[0].id
- assert.equal(through,"91")
+ assert.equal(through,"92")
  assert.equal(release.entries.find(r=>r.id==="88").area,"Navigation")
  assert.equal(new Set(release.entries.map(r=>r.id)).size,release.entries.length)
  assert.equal(release.progress.account,tag)

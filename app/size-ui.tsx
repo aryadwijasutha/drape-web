@@ -1,4 +1,5 @@
 "use client"
+import {MeasurementPaste} from "./measurement-paste"
 import {WidthMode,Around} from "./width-mode"
 import {accessoryFit} from "./accessory-size"
 import {brandHistory} from "./advisor"
@@ -93,6 +94,7 @@ export function SizeEditor({item,pieces,body,usual,brand,size,raw,change}:Props)
       <summary><Ruler size={17}/><span>Garment measurements (cm){garment?" · "+Object.keys(garment).length:""}</span><ChevronDown size={16}/></summary>
       {shoe||accessories?<p>{shoe?"Measure the insole from heel to toe, then across its widest point. Add your foot measurements in Body & sizes for a personal comparison.":spec?"Measure the item itself. "+spec.label+" changes the 3D preview. Other values stay on file.":"Measure the item itself."}</p>:
         <><WidthMode raw={raw} change={change}/>{fields.includes("inseamCm")&&<p>Inseam takes priority over total length.</p>}</>}
+      {kind&&<MeasurementPaste key={kind} item={item} raw={raw} change={change}/>}
       <div className="manual-grid">
         {fields.map(field=><label className="field" key={field}>{spec?.key===field?spec.label:widthName(field,raw.flatWidths)}
           <span><input type="text" inputMode="decimal" autoComplete="off" maxLength={7} aria-label={(spec?.key===field?spec.label:widthName(field,raw.flatWidths))+" (cm)"}

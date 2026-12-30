@@ -15,6 +15,7 @@ import {BatchTypes} from "./batch-select"
 import {setBatchType,undoBatchType,typeCandidates,canUndoType,type TypeChange} from "./batch-types"
 import {DuplicateReview} from "./duplicate-review"
 import {reviewQueue,saveQueue,skipUpload,type Row} from "./import-queue"
+import {MeasurementPaste} from "./measurement-paste"
 import {WidthMode,Around} from "./width-mode"
 import {isGirth,widthName,dimensionsCm,measuresFor} from "./sizing"
 type Props={tagging?:boolean;owned:Piece[];files:File[];section:Section;worn:boolean;save:(item:Piece,file:Blob,edit?:BackEdit)=>Promise<boolean>;close:()=>void;finish:(count:number,section:Section)=>void}
@@ -217,6 +218,7 @@ export function BulkAdd({tagging=true,owned,files,section,worn,save,close,finish
             {p.kind&&!supportsBack(groupOf(p.kind))&&r.rear?.file&&<span className="hint error">The back photo won’t be used for this category.</span>}
             {p.kind&&<details className="batch-cm"><summary>Measurements (cm)</summary>
               {measuresFor(groupOf(p.kind),p.kind).some(isGirth)&&<WidthMode raw={r.cm??{}} change={cm=>patch(p.id,{cm})}/>}
+              <MeasurementPaste key={p.kind} item={{group:groupOf(p.kind),kind:p.kind}} raw={r.cm??{}} change={cm=>patch(p.id,{cm})}/>
               <div>
               {measuresFor(groupOf(p.kind),p.kind).map(k=><label key={k}>{widthName(k,r.cm?.flatWidths)}<input inputMode="decimal" maxLength={7} aria-invalid={errors.includes(k)} value={r.cm?.[k]??""} onChange={e=>patch(p.id,{cm:{...r.cm,[k]:e.target.value}})}/><Around raw={r.cm??{}} field={k}/></label>)}
             </div></details>}

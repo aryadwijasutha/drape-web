@@ -22,7 +22,7 @@
 .size-editor details,.size-details details{border-top:1px solid var(--line)}
 .size-reference summary svg:first-child,.manual-size summary svg:first-child,.size-details h3 svg{color:var(--blue)}
 .size-editor summary svg:last-child,.size-details summary svg:last-child{margin-left:auto}
-.size-editor details[open] summary svg:last-child,.size-details details[open] summary svg:last-child{transform:rotate(180deg)}
+.size-editor details[open]>summary svg:last-child,.size-details details[open]>summary svg:last-child{transform:rotate(180deg)}
 .size-reference details[open]{padding-bottom:10px}
 .size-reference details[open]+p{margin-top:4px}
 .size-reference>p{background:#f1f4ff;border-radius:10px;padding:10px 12px;color:#31428d}
@@ -110,3 +110,20 @@
 .width-result,.field .width-result{display:block;font-weight:550;font-size:.795rem;line-height:1.35;color:#274fb7}
 .batch-cm .width-mode .segments{flex-wrap:wrap}
 .batch-cm .width-mode .segments button{font-size:.84rem;min-width:min(100%,106px)}
+
+/* Start with the field list. A shop description is optional and stays local. */
+.size-editor .measure-paste,.batch-cm .measure-paste{background:#f6f8ff;border:1px solid #e3e8fc;border-radius:13px;padding:0 12px;margin:10px 0;font-size:.9rem;min-width:0}
+.measure-paste>summary{display:flex;gap:8px;align-items:center;color:#3249be;min-height:44px;font-weight:650;list-style:none;cursor:pointer;font-size:.91rem}
+.measure-paste>summary::-webkit-details-marker{display:none}
+.measure-paste>summary svg:last-child{margin-left:auto}
+.measure-paste[open]>summary svg:last-child{transform:rotate(180deg)}
+.measure-paste[open]{padding-bottom:10px}
+.measure-paste p,.manual-size .measure-paste p{font-size:.85rem;line-height:1.48;color:#565e74;overflow-wrap:anywhere;margin:5px 0 9px}
+.measure-paste textarea{font:inherit;font-size:16px;color:var(--ink);resize:vertical;display:block;width:100%;min-height:78px;line-height:1.45;padding:10px;border:1px solid #cfd5e5;border-radius:10px;background:#fff;margin-bottom:9px}
+.measure-paste .import-choice{display:flex;align-items:center;gap:10px;min-height:50px;padding:7px 0;border-top:1px solid #dfe5f6;font-size:.9rem;overflow-wrap:anywhere;cursor:pointer}
+.measure-paste .import-choice input{width:18px;height:18px;min-height:0;flex:none;accent-color:#3857cf}
+.measure-paste .import-choice small{display:block;color:#586278;font-size:.83rem;font-weight:450;line-height:1.4}
+.measure-paste .btn{background:#fff;font-size:.9rem;min-height:44px;margin:8px 0;max-width:100%;white-space:normal}
+.measure-paste .import-done{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;color:#2c416f}
+.measure-paste .import-done .text{color:#3248bf;min-height:42px;width:auto;display:flex;align-items:center}
+.measure-paste p:is([role=alert],.not-read){color:#8e4014}
