@@ -85,7 +85,7 @@ export async function POST(req:Request){
     if(error||!data.user?.email_confirmed_at||!data.session||(current&&current.owner!==data.user.id)){
       if(data.session)await auth.signOut({scope:"local"})
       if(error?.status&&error.status>=500)return fail("Sign-in is temporarily unavailable. Try again later.",503,error.code)
-      return fail(a.mode==="login"?"Check your email and password, or finish email verification.":"This code is invalid or expired. Use the latest code or request another.",401,error?.code)
+      return fail(a.mode==="login"?"Check your email and Drape password. If you forgot it, choose “Forgot password?” to reset it.":"This code is invalid or expired. Use the latest code or request another.",401,error?.code)
     }
     if(a.mode==="reset"){
       const updated=await auth.updateUser({password:a.password})

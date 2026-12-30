@@ -44,7 +44,7 @@ function Instructions(){
   </div>
 }
 const states:Record<string,[string,string]>={
-  pending:["Your request is in","Your email is verified. The Drape owner will review your request. You can close this page and sign in later to check your status."],
+  pending:["Your request is in","Your request is waiting for the Drape owner’s approval. Check your status here or sign in again later."],
   suspended:["Access paused","The Drape owner has paused access to this account. Your wardrobe has not been deleted."],
   declined:["Request declined","The Drape owner didn’t approve your request. If you think this was a mistake, contact the person who shared the link."],
   inactive:["Registration paused","New requests are closed. Sign out and try signing in again when the owner reopens registration."]

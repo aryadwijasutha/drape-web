@@ -396,6 +396,14 @@ try{
  assert.equal((await personal(first,change)).status,200)
  assert.equal(passwordChangedFor,a)
  assert.equal((await read(first)).account.tag,tag)
+ // Recovering the owner password still requires the authenticator to access admin.
+ const recovering=fresh()
+ assert.equal((await login(recovering,a,"forgot")).status,200)
+ assert.equal(recoverySentTo,email(a))
+ assert.equal((await login(recovering,a,"reset",postHeaders,"123456")).status,401)
+ assert.equal((await get(recovering)).status,401)
+ assert.equal((await login(recovering,a,"reset")).status,200)
+ assert.equal((await admin(recovering,list)).status,428)
  const revoke={mode:"logoutOthers"}
  assert.equal((await personal(other,revoke)).status,409)
  assert.equal((await personal(first,revoke)).status,200)

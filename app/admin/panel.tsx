@@ -111,7 +111,7 @@ export function Panel({usage=false}:{usage?:boolean}){
     <div className="front-bar"><a href="/wardrobe"><Brand/></a><a className="btn outline" href="/wardrobe">My wardrobe</a></div>
     <main>
       {(data||report)&&<div className="admin-nav"><a href="/admin" aria-current={!usage?"page":undefined}>Access</a><a href="/admin/usage" aria-current={usage?"page":undefined}>Usage</a><a href="/admin/changelog">Changelog</a></div>}
-      {blocked?<div className="admin-empty"><ShieldCheck/><h2>Owner access required</h2><p>Sign in with the owner account to manage registration.</p><a className="btn primary" href="/login">Sign in</a></div>:
+      {blocked?<div className="admin-empty"><ShieldCheck/><h2>Owner access required</h2><p>Sign in with the owner account to manage registration.</p><a className="btn primary" href="/login?next=admin">Admin sign in</a></div>:
       factors?<OwnerCheck factors={factors} send={send} ready={()=>{verify(undefined);void refresh()}}/>:
       report?<Usage data={report} refresh={refresh} loading={loading}/>:
       !data?<div className="admin-empty">{loading?<LoaderCircle className="spin" aria-label="Loading"/>:<>{notices}<button className="btn outline" onClick={()=>{warn("");void refresh()}}>Retry</button></>}</div>:

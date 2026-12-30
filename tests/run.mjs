@@ -1,7 +1,7 @@
 import {spawnSync} from "node:child_process"
 // Deployment checks run against fixtures, never deployed accounts or live email.
 const files=[
-  "accounts.mjs","policies.mjs","image-link.mjs","navigation.mjs","beta-view.mjs",
+  "accounts.mjs","account-pages.mjs","policies.mjs","image-link.mjs","navigation.mjs","beta-view.mjs",
   "wayfinding.ts","guest.ts","preferences.ts","features.ts","personal.ts","calendar-actions.ts",
   "sizing.ts","matching.ts","studio.ts","travel.ts","guided-types.ts","example-impact.ts","sculpt.ts","cut-engine.ts","after-add.ts"
 ]
