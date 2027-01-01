@@ -7,8 +7,8 @@ import {namedType} from "../app/identify"
 import {mannequin} from "../app/turn"
 import {zIndex} from "../app/fit"
 for(const kind of Object.keys(extraWords)){
-  for(const section of sections)assert(sampleSet(section).some(p=>p.kind===kind),kind+" missing in "+section)
-  assert.equal(combinedSamples.filter(p=>p.kind===kind).length,1)
+  for(const section of sections)assert.equal(sampleSet(section).filter(p=>p.kind===kind).length,2,kind+" missing in "+section)
+  assert.equal(combinedSamples.filter(p=>p.kind===kind).length,2)
   const p=combinedSamples.find(p=>p.kind===kind)!
   for(const alias of extraWords[kind].split("|")){
     assert.equal(namedType(alias.replaceAll(" ","_")+".webp"),kind,alias)
@@ -43,4 +43,4 @@ for(const section of sections){
   }
 }
 assert(zIndex(items.at(-1)!)<zIndex(items[2]))
-console.log("16 shared samples, all aliases, single-slot replacement, bilateral anchors and a 13-piece outfit passed.")
+console.log("32 shared samples across 16 types, all aliases, single-slot replacement, bilateral anchors and a 13-piece outfit passed.")

@@ -154,3 +154,26 @@
 .beta-actions button[aria-pressed=true]{background:#fff;color:#3049c1;box-shadow:0 1px 4px #2234651c}
 .beta-actions button:disabled{opacity:.65}
 @media(max-width:400px){.beta-actions{margin-inline:6px;gap:2px}.beta-actions button{font-size:.8rem}}
+
+.owner-activity{margin:18px 0;border:1px solid #dfe3ed;border-radius:16px;color:#313954}
+.activity-toggle{display:flex;align-items:center;gap:9px;font-weight:660;width:100%;min-height:54px;padding:10px 16px;text-align:left}
+.activity-toggle span{margin-left:auto;font-size:.86rem;font-weight:500;color:#535f7e}
+.activity-toggle[aria-expanded=true] svg:last-child{transform:rotate(180deg)}
+#usage-report{padding:0 16px 14px}
+#usage-report p{font-size:.9rem;line-height:1.5;margin:10px 0;color:#565f76}
+#usage-report button{display:flex;align-items:center;min-height:42px;gap:7px;color:#2842c3}
+.usage-totals{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border-radius:12px;background:#f0f4ff;padding:14px;gap:14px}
+.usage-totals strong{color:#2346af;display:block;line-height:1.25;font-size:1.6rem;font-variant-numeric:tabular-nums}
+.usage-totals span{font-size:.85rem}
+.owner-activity table{width:100%;font-variant-numeric:tabular-nums;border-collapse:collapse;font-size:.92rem}
+.owner-activity :is(td,th){border-bottom:1px solid #e8eaf3;text-align:right;padding:8px 2px}
+.owner-activity th:first-child,.owner-activity caption{text-align:left}
+.owner-activity caption{padding-top:16px;font-size:.88rem;color:#535f7e}
+.owner-activity tbody th{font-weight:500}
+@media(max-width:520px){
+ .usage-totals{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .owner-activity table{font-size:.8rem}
+ .activity-toggle{font-size:.92rem;padding-inline:10px;gap:6px}
+ .activity-toggle span{font-size:.76rem}
+ #usage-report{padding-inline:10px}
+}

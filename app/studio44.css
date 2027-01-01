@@ -196,3 +196,59 @@
  .swap-tiles button span{padding:4px;height:clamp(82px,28vw,118px)}
  .swap-tiles b{font-size:.79rem}
 }
+
+.one-swap .swap-compare{display:flex;align-items:center;justify-content:center;gap:8px;font-size:.922rem;font-weight:700;margin:0 0 9px;border:1px solid #cad3fc;background:#f5f7ff;color:#2e43b0;min-height:44px;width:100%;border-radius:13px}
+.one-swap .swap-compare:hover{background:#e7ebff}
+.swap-studio{display:grid;align-items:center;grid-template-columns:minmax(0,1fr) minmax(0,1.04fr);gap:16px 24px;padding:24px}
+.swap-studio h2{grid-column:1/-1;margin:0 40px 0 0;font-size:1.4rem;line-height:1.18}
+.swap-studio .draft-preview .studio{height:clamp(360px,62dvh,515px);position:relative;top:0;box-shadow:none}
+.swap-side{min-width:0;display:grid;gap:16px}
+.swap-picker{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.swap-picker button{display:flex;flex-direction:column;align-items:stretch;gap:6px;padding:6px;min-width:0;border:2px solid transparent;border-radius:16px;text-align:left;color:var(--ink);background:#f5f5f8}
+.swap-picker button:hover{background:#eceffd}
+.swap-picker button[aria-pressed=true]{border-color:var(--blue,#425ce7);background:#edf1ff;color:#263cae}
+.swap-picker span{display:block;position:relative;height:clamp(70px,12dvh,106px)}
+.swap-picker span>img,.swap-picker span>svg:first-child{width:100%;height:100%;object-fit:contain}
+.swap-picker span>svg:last-child:not(:first-child){position:absolute;top:0;right:0;background:#4059db;color:white;border-radius:100%;padding:3px;width:21px;height:21px;stroke-width:3}
+.swap-picker b{font-size:.875rem;line-height:1.26;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow-wrap:anywhere}
+.swap-caption{min-width:0;overflow-wrap:anywhere}
+.swap-caption strong{font-size:1.09rem}
+.swap-caption p{line-height:1.43;font-size:.94rem;margin:5px 0 0;color:#55596a}
+.swap-decision{display:flex;gap:8px;flex-wrap:wrap}
+.swap-decision .btn{min-height:44px;flex:1;padding:8px 10px;font-size:.9rem;white-space:normal}
+@media(max-width:690px){
+ .swap-studio{grid-template-columns:minmax(0,1fr);gap:10px;padding:16px}
+ .swap-studio h2{font-size:1.16rem;margin-bottom:4px}
+ .swap-studio .draft-preview .studio{height:clamp(266px,43dvh,410px)}
+ .swap-side{gap:12px}
+ .swap-picker{grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}
+ .swap-picker button{padding:3px;border-radius:12px;gap:4px}
+ .swap-picker span{height:clamp(54px,8dvh,80px)}
+ .swap-picker b{font-size:.8125rem}
+ .swap-caption p{font-size:.875rem}
+ .swap-decision .btn{padding:6px;font-size:.875rem}
+}
+
+.compare-rotate{display:inline-flex;gap:7px;align-items:center;justify-content:center;border:1px solid #cbd4ff;border-radius:999px;color:#2d43b7;background:#f2f5ff;font-weight:700;padding:8px 16px;font-size:.94rem;min-height:44px;margin-top:8px}
+.look-stage-tools{display:flex;align-items:center;justify-content:space-between;gap:8px;color:var(--muted);font-size:.9rem}
+.look-stage-tools button{min-height:42px}
+.look-switcher{display:grid;gap:10px;grid-template-columns:repeat(2,minmax(0,1fr))}
+.look-switcher button{position:relative;display:flex;flex-direction:column;text-align:left;gap:5px;min-width:0;border-radius:14px;color:var(--ink);border:2px solid transparent;background:var(--wash);padding:10px}
+.look-switcher button[aria-pressed=true]{border-color:#4258dd;color:#3048bb;background:#edf1ff}
+.look-switcher button:hover{background:#e2e9ff}
+.look-switcher button>span{display:flex;align-items:center;width:100%;min-height:42px}
+.look-switcher .look-piece{flex:1;min-width:0;display:block;height:clamp(44px,8dvh,62px)}
+.look-switcher .look-piece+.look-piece{margin-left:-5px}
+.look-switcher .look-piece img,.look-switcher .look-piece svg{width:100%;height:100%;display:block;object-fit:contain}
+.look-switcher b{font-size:.885rem;max-width:100%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.look-fitting .swap-side>p{line-height:1.45}
+@media(max-width:690px){
+ .look-fitting .swap-side{gap:8px}
+ .look-fitting .draft-preview .studio{height:clamp(248px,39dvh,375px)}
+ .look-switcher{gap:6px}
+ .look-switcher button{padding:6px 8px;gap:3px;border-radius:12px}
+ .look-switcher button>span{min-height:32px}
+ .look-switcher .look-piece{height:38px}
+ .look-switcher b{font-size:.84rem}
+ .look-fitting .swap-side>p{font-size:.84rem}
+}

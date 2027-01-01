@@ -4,6 +4,9 @@ import {typeMenu,browseIndex,matchesSearch,typeExamples} from "./item-types"
 export {matchesSearch} from "./item-types"
 import {Images,ListFilter} from "lucide-react"
 import {fabricFor,fabricFamilies,fabricNames,type FabricFamily} from "./cloth-response"
+import {automaticLay,layShape,type FlatLay} from "./flat-shape"
+import {describeCutout,wornHint} from "./lay-raster"
+import {FlatControls,useFlatPreview} from "./flat-controls"
 import {DraftPreview} from "./draft-preview"
 import {availableForMatching} from "./catalog"
 import {BackDialog,PanelSummary} from "./panel-editor"
@@ -11,7 +14,7 @@ import {supportsBack,type BackEdit} from "./back-panel"
 import {reviewEdit,type EditPick} from "./edit-guard"
 import {SaveContext,SaveFeedback} from "./feedback-ui"
 import {addressProblem,itemHint,photoProblem} from "./messages"
-import {useContext,useEffect,useRef,useState, type ReactNode} from "react"
+import {useContext,useEffect,useMemo,useRef,useState, type ReactNode} from "react"
 import {ChevronDown, CalendarPlus, PersonStanding, Check, X, Sparkles, Heart, Shirt, Glasses, SportShoe, Search, Camera, Pencil, Plus, LoaderCircle, Trash2, ImagePlus, Link2, ScanLine, ArrowRight} from "lucide-react"
 import {sections, sectionOf, type Section, groups, palette, colors, fits, patterns, groupOf, picture, type Piece, type Group, type Color} from "./catalog"
 import {identify,pictureMatches,type TypeHint} from "./identify"
@@ -22,6 +25,8 @@ import {Favorite} from "./favorites"
 import {DuplicateReview} from "./duplicate-review"
 import {concerns,duplicate} from "./photo-review"
 import {Refine} from "./refine"
+import {TourButton} from "./section-tour"
+import type {Topic} from "./section-guides"
 import {SizeEditor} from "./size-ui"
 import {parseCm,sizeText,type SizeInput} from "./sizing"
 import {defaults,dimensions,type Profile} from "./closet"
@@ -93,7 +98,7 @@ export function LookCard({plan,tryOn,compare,note,look,index,liked,onLike,open,s
     <button aria-pressed={liked} aria-label={(liked?"Unsave ":"Save ")+look.title} className={"love icon"+(liked?" liked":"")} onClick={onLike}><Heart size={21} fill={liked?"currentColor":"none"}/></button>
   </article>
 }
-export function Modal({title,close,children,wide=false}:{title:string,close:()=>void,children:ReactNode,wide?:boolean}){
+export function Modal({title,close,children,wide=false,tour}:{title:string,close:()=>void,children:ReactNode,wide?:boolean;tour?:Topic}){
   const ref=useRef<HTMLDialogElement>(null)
   const [confirm,ask]=useState(false)
   const {busy,issue,dismiss}=useContext(SaveContext)
@@ -109,14 +114,15 @@ export function Modal({title,close,children,wide=false}:{title:string,close:()=>
   useEffect(()=>{
     const el=ref.current!
     el.showModal()
-    const previous=document.body.style.overflow
-    document.body.style.overflow="hidden"
-    return ()=>{el.close();document.body.style.overflow=previous}
+    // Keep scrolling tied to the actual open dialogs. An outer modal
+    // may unmount before its own discard confirmation.
+    return ()=>el.close()
   },[])
   return <dialog aria-label={title} ref={ref} className={wide?"wide":""} onCancel={e=>{e.preventDefault();e.stopPropagation();requestClose()}} onClick={e=>{if(e.target===e.currentTarget)requestClose()}}>
     <SaveFeedback dialog={ref}/>
     <div className="dialog-body">
       <button className="close icon" aria-label="Close" disabled={busy} onClick={requestClose}><X size={20}/></button>
+      {tour&&<TourButton topic={tour} place="dialog"/>}
       {children}
       {confirm&&<Modal title="Discard changes?" close={()=>ask(false)}>
         <div className="inset"><h2>Discard changes?</h2><p className="muted">Your changes haven’t been saved. Closing will remove these edits.</p>
@@ -311,11 +317,16 @@ export function EditItem({section,tagging=true,entry,avatarSection=section,previ
   const [manualType,setManualType]=useState(!!piece)
   const chosenColor=useRef(!!piece)
   function chooseType(type:string){chosen.current=true;setManualType(true);setKind(type)}
-  function detect(image:Processed){
+  const [lay,setLay]=useState<FlatLay|undefined>(piece?.flatLay)
+  const [fromPerson,rememberSource]=useState(!!piece?.flatLay)
+  function detect(image:Processed,person=false,keepView=false){
     markExample(false)
+    const outline=person&&image.cutout?describeCutout(image.alpha,image.source.width,image.source.height):undefined
+    rememberSource(person)
+    if(!keepView)setLay(outline?automaticLay():undefined)
     const selected=image.cutout??image.original
     if(!chosenColor.current)setColor(selected.color)
-    const hint=identify(selected,image.sourceName??"",pieces.filter(p=>p.id!==piece?.id))
+    const hint=wornHint(identify(selected,image.sourceName??"",pieces.filter(p=>p.id!==piece?.id)),outline)
     suggest(hint)
     if(!chosen.current)setKind(hint.kind)
   }
@@ -355,16 +366,29 @@ export function EditItem({section,tagging=true,entry,avatarSection=section,previ
   const canDrape=!!kind&&group!=="Shoes"&&group!=="Accessories"
   const fabricFamily=canDrape?fabric:undefined
   const {garment,errors}=parseCm(rawCm,group,kind)
+  const outline=useMemo(()=>photo?.cutout?describeCutout(photo.alpha,photo.source.width,photo.source.height):undefined,[photo])
+  const supported=layShape(kind)
+  const flatLay=useMemo(()=>{
+    if(!lay||!supported||photo&&!outline)return
+    if(supported==="short"||(!lay.printAngle&&!lay.printScale))return lay
+    return {version:lay.version,axis:lay.axis,width:lay.width}
+  },[lay,supported,photo,outline])
+  const flat=useFlatPreview(photo?.cutout?.blob,kind,flatLay)
+  const useShirt=()=>{
+    if(name===color+" "+kind.toLowerCase())setName("")
+    chooseType("Dress shirt")
+    setLay(lay??automaticLay())
+  }
   // Switching the input convention alone doesn't change the saved piece.
-  const snapshot=JSON.stringify([target,kind,example,price,brand,size,errors.length?rawCm:garment,name,color,fit,pattern,fabricFamily])
+  const snapshot=JSON.stringify([target,kind,example,price,brand,size,errors.length?rawCm:garment,name,color,fit,pattern,fabricFamily,flatLay])
   const initial=useRef(snapshot)
   const unsaved=!!backEdit||changed||initial.current!==snapshot||!!pending||!!(enterLink&&url.trim())
   const current=photo?.cutout||photo?.original
   const outlineKey=changed?current?.quality?.key:piece?.imageKey??current?.quality?.key
-  const src=current?.url||(piece&&picture(piece))
+  const src=flat.url||current?.url||(piece&&picture(piece))
   const warning=changed?concerns(current?.quality,kind,!!photo?.cutout):[]
   const match=changed?duplicate(current?.quality?.key,pieces,piece?.id):undefined
-  const raw=photo?.original.url,clean=photo?.cutout?.url
+  const raw=photo?.original.url,clean=photo?.cutout?.url,view=flat.url||clean
   useEffect(()=>()=>{if(raw)URL.revokeObjectURL(raw)},[raw])
   useEffect(()=>()=>{if(clean)URL.revokeObjectURL(clean)},[clean])
   const stored=piece&&picture(piece)
@@ -372,7 +396,7 @@ export function EditItem({section,tagging=true,entry,avatarSection=section,previ
     if(!stored)return
     let live=true
     setWorking(true)
-    storedPhoto(stored).then(processPhoto).then(data=>{
+    storedPhoto(stored).then(file=>processPhoto(file,true)).then(data=>{
       if(live)setPhoto(data)
       else {URL.revokeObjectURL(data.original.url);if(data.cutout)URL.revokeObjectURL(data.cutout.url)}
     }).catch(()=>{if(live)setError("Couldn’t load the photo. Replace it to change the cutout.")})
@@ -419,7 +443,7 @@ export function EditItem({section,tagging=true,entry,avatarSection=section,previ
   }
   if(refine&&candidate)return <div data-unsaved="true"><Refine image={candidate} worn={refine==="worn"} cancel={()=>{discard();stage(undefined);editMask(undefined)}} done={(alpha,cutout)=>{
     if(pending?.cutout)URL.revokeObjectURL(pending.cutout.url)
-    detect({...candidate,alpha,cutout})
+    detect({...candidate,alpha,cutout},refine==="worn"||fromPerson,refine==="brush")
     transient.current=undefined;stage(undefined)
     setPhoto({...candidate,alpha,cutout});editMask(undefined);dirty(true);setError("")
   }}/></div>
@@ -428,17 +452,18 @@ export function EditItem({section,tagging=true,entry,avatarSection=section,previ
     <div className="footer"><button className="btn outline" onClick={()=>setDeleting(false)}>Cancel</button><button className="btn danger" disabled={busy} onClick={remove}>Move to Trash</button></div>
   </div>
   const label=kind?color+" "+kind.toLowerCase():"Item name"
-  const hint=itemHint(busy,working,enterLink&&!!url.trim(),!shopping&&!src,kind,!!errors.length)
+  const hint=flat.busy?"Preparing flat lay…":flat.failed?"Choose Cutout or refine the edges.":itemHint(busy,working,enterLink&&!!url.trim(),!shopping&&!src,kind,!!errors.length)
   const eligible=!!kind&&supportsBack(group)&&!shopping
-  const panelPiece:Piece={...piece,id:piece?.id??newId,name:name.trim()||label,kind,group,pattern,color,fit,fabricFamily,section:target,size:size.trim(),brand:brand.trim(),garment}
+  const panelPiece:Piece={...piece,flatLay,id:piece?.id??newId,name:name.trim()||label,kind,group,pattern,color,fit,fabricFamily,section:target,size:size.trim(),brand:brand.trim(),garment}
   const previewable=!shopping&&!!src&&!!kind&&!working&&!enterLink
   const showDraft=previewable&&onBody
-  const draft:Piece={id:piece?.id||newId,imageKey:changed||example?outlineKey:piece?.imageKey,typeExample:!shopping&&example||undefined,section:target,price:price?Number(price):undefined,brand:brand.trim()||undefined,size:size.trim()||undefined,garment,name:name.trim()||label,kind,group,color,pattern,fit,fabricFamily,fitNote:piece?.kind===kind&&(piece.size??"")===size.trim()&&(piece.brand??"")===brand.trim()?piece?.fitNote:undefined,photo:piece?.photo,unavailable:piece?.unavailable}
+  const draft:Piece={flatLay,id:piece?.id||newId,imageKey:changed||example?outlineKey:piece?.imageKey,typeExample:!shopping&&example||undefined,section:target,price:price?Number(price):undefined,brand:brand.trim()||undefined,size:size.trim()||undefined,garment,name:name.trim()||label,kind,group,color,pattern,fit,fabricFamily,fitNote:piece?.kind===kind&&(piece.size??"")===size.trim()&&(piece.brand??"")===brand.trim()?piece?.fitNote:undefined,photo:piece?.photo,unavailable:piece?.unavailable}
   const latest=piece&&!shopping?pieces.find(p=>p.id===piece.id):undefined
   const guard=piece&&!shopping?reviewEdit(piece,latest,draft,picks):undefined
   const blocked=guard&&(!("ready" in guard)||!guard.ready)
   const review=guard&&guard.status!=="same"
   return <>
+  {!shopping&&<TourButton topic={piece?"edit":"add"} place="dialog"/>}
   {reloadPrompt&&latest&&reload&&<Modal title="Load saved item?" close={()=>promptReload(false)}>
     <div className="inset"><h2>Load saved item?</h2>
       <p className="muted">This discards the edits and any new photos in this form. The saved item stays in your wardrobe.</p>
@@ -453,7 +478,7 @@ export function EditItem({section,tagging=true,entry,avatarSection=section,previ
         <button className="btn danger" onClick={()=>bulk(confirmBulk,target,worn)}>Discard and switch</button></div>
     </div>
   </Modal>}<form data-unsaved={unsaved} className="inset item-editor" onSubmit={e=>{e.preventDefault()
-    if(working||busy)return
+    if(working||busy||flat.busy||flat.failed)return
     if(enterLink&&url.trim()){void load(url);return}
     if(!shopping&&!src){setError("Add a photo to get started.");return}
     if(!kind){setError("Choose an item type first.");return}
@@ -479,11 +504,16 @@ export function EditItem({section,tagging=true,entry,avatarSection=section,previ
           <button type="button" aria-pressed={!showDraft} onClick={()=>tryDraft(false)}>Photo</button>
           <button type="button" aria-pressed={showDraft} onClick={()=>tryDraft(true)}><PersonStanding size={16}/>Preview on avatar</button>
         </div>}
-        {showDraft?<DraftPreview piece={panelPiece} cutout={clean} avatar={avatarSection} profile={profiles[avatarSection]} rear={eligible?backEdit:undefined} start3D={preview3D} invalid={!!errors.length} returnToPhoto={()=>tryDraft(false)}/>:
+        {showDraft?<DraftPreview piece={panelPiece} cutout={view} avatar={avatarSection} profile={profiles[avatarSection]} rear={eligible?backEdit:undefined} start3D={preview3D} invalid={!!errors.length} returnToPhoto={()=>tryDraft(false)}/>:
         <button type="button" disabled={working||busy} className={"upload"+(src?" loaded checker":"")} onClick={()=>input.current?.click()} onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();if(working||busy)return;if(!e.dataTransfer.files.length&&!e.dataTransfer.getData("text/uri-list")){setError("Drop an image file here or paste a direct photo link.");return}if(bulk&&e.dataTransfer.files.length>1){switchToBulk(Array.from(e.dataTransfer.files));return}load(e.dataTransfer.files[0]||e.dataTransfer.getData("text/uri-list")?.split("\n").find(line=>line.startsWith("https://")))}}>
-          {working?<LoaderCircle className="spin"/>:src?<>{vector&&clean?<VectorPreview src={clean}/>:<img alt="Preview" src={src}/>}<span className="replace"><Pencil size={15}/>Change photo</span></>:<><span className="camera"><ImagePlus size={29}/></span><strong>Upload photo</strong><small>{worn?"Mark the garment after upload":"Choose or drop a photo up to 30 MB"}</small></>}
+          {working?<LoaderCircle className="spin"/>:src?<>{vector&&view?<VectorPreview src={view}/>:<img alt="Preview" src={src}/>}<span className="replace"><Pencil size={15}/>Change photo</span></>:<><span className="camera"><ImagePlus size={29}/></span><strong>Upload photo</strong><small>{worn?"Mark the garment after upload":"Choose or drop a photo up to 30 MB"}</small></>}
         </button>}
         {error&&!enterLink&&<p role="alert" className="error upload-error">{error}</p>}
+        {!showDraft&&!working&&clean&&outline&&supported&&<FlatControls print={supported==="short"} value={flatLay} change={setLay} busy={flat.busy} failed={flat.failed} download={flat.url}
+          shirt={outline.collared&&supported!=="long"} correct={useShirt}/>}
+        {!showDraft&&!working&&fromPerson&&clean&&(!outline||!supported)&&<p className="hint" role="status">
+          {!outline?"The selection needs a clearer outline for a flat lay. You can still save the cutout.":!kind?"Choose a top, layer or bottom to see a flat lay.":"Flat lay is available for tops, layers and bottoms. This type keeps the cutout."}
+        </p>}
         {bulk&&!showDraft&&<button type="button" disabled={working||busy} className="image-link" onClick={()=>switchToBulk([])}><Plus size={16}/>Bulk add photos</button>}
         {!showDraft&&<button type="button" disabled={working} onClick={()=>{openLink(!enterLink);setError("")}} aria-expanded={enterLink} className="image-link"><Link2 size={17}/>{enterLink?"Close image link":"Paste image link"}</button>}
         {enterLink&&<div className="link-form">
@@ -501,7 +531,7 @@ export function EditItem({section,tagging=true,entry,avatarSection=section,previ
           {!clean&&<p className="art-warning">We couldn’t isolate this piece. Refine the edges to get an SVG. Try-on uses a basic shape until then.</p>}
           <div className="art-tools">
             {clean&&<div className="segments">
-              <button type="button" aria-pressed={!vector} onClick={()=>showVector(false)}>Cutout</button>
+              <button type="button" aria-pressed={!vector} onClick={()=>showVector(false)}>{outline&&supported?"Image":"Cutout"}</button>
               <button type="button" aria-pressed={vector} onClick={()=>showVector(true)}>SVG</button>
             </div>}
             <button className="text" type="button" onClick={()=>editMask("brush")}><Pencil size={15}/>Refine cutout</button>

@@ -13,7 +13,7 @@ export function DemoSettings({collection,section,choose}:{
     <button type="button" className="demo-settings" aria-haspopup="dialog" aria-label="Demo settings" title="Demo settings" onClick={()=>edit({filter:collection,avatar:section})}>
       <Settings size={19}/><span>Settings</span>
     </button>
-    {draft&&<Modal title="Demo settings" close={close}>
+    {draft&&<Modal tour="demoSettings" title="Demo settings" close={close}>
       <div className="inset demo-preferences">
         <h2>Demo settings</h2>
         <p>Changes apply to this sample session and reset on refresh.</p>

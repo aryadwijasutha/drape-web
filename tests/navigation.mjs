@@ -23,6 +23,12 @@ for(const stock of [[],[samples[0]],[women[0],women[1],women[2]]]){
     const html=renderToStaticMarkup(React.createElement(mod.exports.Wardrobe,{current:{wardrobe,account,checked:0},cloud:{},install:{}}))
     const buttons=html.match(/<button\b[^>]*>.*?<\/button>/gs)??[]
     const adds=buttons.filter(tag=>/aria-label="Add item"|>Add (?:an )?item</i.test(tag))
+    const help=buttons.filter(tag=>/aria-label="Replay [^"]+ tutorial"/.test(tag))
+    assert.equal(help.length,1,page)
+    const name=({"Dressing Room":"Dressing room",Calendar:"Outfit calendar","Mix & Match":"Mix &amp; Match"})[page]??page
+    assert(help[0].includes('aria-label="Replay '+name+' tutorial"'),page)
+    assert(html.slice(0,html.indexOf("</header>")).includes(help[0]))
+    assert.match(help[0],/type="button"/)
     assert.equal(adds.length,1,page+" / "+pieces.length)
     assert.ok(html.slice(0,html.indexOf("</header>")).includes(adds[0]))
     assert.ok(html.includes('aria-current="page"'),page)
@@ -31,8 +37,13 @@ for(const stock of [[],[samples[0]],[women[0],women[1],women[2]]]){
     if(page==="Dressing Room")assert.match(html,/aria-label="Clothes"/)
   }
 }
+globalThis.navPage="Overview"
+const newMember={guided:false,pieces:[],settings:baseSettings,calendar:[],saved:[],designs:[],favorites:[],wishes:[],votes:[],tastes:{},profiles:{},trips:[]}
+const welcome=renderToStaticMarkup(React.createElement(mod.exports.Wardrobe,{current:{wardrobe:newMember,account,checked:0},cloud:{},install:{}}))
+assert.match(welcome,/Getting started with Drape/)
+assert.doesNotMatch(welcome,/Replay Overview tutorial/)
 delete globalThis.navPage
-console.log("One header Add item across seven destinations and three wardrobe states passed.")
+console.log("Add item and tutorial buttons across seven destinations, three wardrobe states and the welcome screen passed.")
 
 // Landing links follow both registration and sample visibility, including a
 // returning member who deliberately reopens the start page.

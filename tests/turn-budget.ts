@@ -53,3 +53,15 @@ const run:Run={scene,mode:"Auto",pieces:4,moving:false,snapshot:{...result,tier:
 assert.match(testSummary([run]),/595 frames at reduced resolution/)
 assert.match(comparison([run,run]),/Auto adjusted resolution/)
 console.log(n,"render sizes. Reduced pixels",Math.floor(min*100),"to",Math.ceil(max*100),"percent. Hitch rejection, 30-second timing, full-size return and reporting passed.")
+
+for(const h of [185,390,440,540,900])for(const dpr of [1,1.5,2,4]){
+  const normal=turnBuffer("performance",h,dpr,true,true,true)
+  const light=turnBuffer("performance",h,dpr,true,true,true,true)
+  const still=turnBuffer("performance",h,dpr,true,false)
+  assert.equal(light.width*11,light.height*6)
+  assert(light.width>=144&&light.height>=264)
+  assert(light.width*light.height<.7*normal.width*normal.height)
+  assert.deepEqual(turnBuffer("performance",h,dpr,true,false,true,true),still)
+  assert.deepEqual(turnBuffer("performance",h,dpr,true,true,false,true),normal)
+}
+console.log("Software Auto reduces the work area only under sustained pressure and restores full detail at rest.")

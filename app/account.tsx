@@ -1,5 +1,8 @@
 "use client"
 import {useEffect,useState} from "react"
+import {PhotoDetails} from "./photo-details"
+import {WardrobeDownload} from "./wardrobe-download"
+import {SyncDetails} from "./sync-details"
 import {BookOpen,Check,CloudCheck,CloudOff,Download,LoaderCircle,LockKeyhole,LogOut,RefreshCw} from "lucide-react"
 import {initialsOf,nameFor} from "./preferences"
 import {UserRoundPen,House,Clock3, ShieldCheck, ShieldX, KeyRound} from "lucide-react"
@@ -94,6 +97,9 @@ export function AccountDetails({current,cloud,install,guide,dirty}:{current:Sign
         <button className="text" disabled={active} onClick={cloud.refresh}><RefreshCw size={16}/>Refresh</button>
       </div>
       <p className="account-note">Sign in with this account on another device to see your clothes, saved looks and calendar. Drape checks for updates when you return. Your fitting photo stays in this tab.</p>
+      <WardrobeDownload key={account.tag} account={account.tag} disabled={active||dirty}/>
+      <PhotoDetails key={account.tag+current.wardrobe.revision} current={current} disabled={active}/>
+      <SyncDetails list={cloud.samples} reset={cloud.clearSamples}/>
       <button className="account-action" disabled={dirty||active} onClick={guide}><BookOpen size={19}/>Replay the tutorial</button>
       {!install.installed?<button className="account-action" aria-expanded={install.native?undefined:install.help} onClick={install.install}>
         <Download size={19}/>{install.native?"Install Drape":install.help?"Hide installation steps":"Add to home screen"}

@@ -1,3 +1,6 @@
+import {layShape} from "../../flat-shape"
+import {photoIds} from "../../photo-space"
+import {stillSize} from "../../still-size"
 import {validPhoto} from "../../../lib/validate-photo"
 import {track} from "../../../lib/metrics"
 import {emptyMember} from "../../member"
@@ -21,6 +24,10 @@ export const dynamic = "force-dynamic"
 const id=z.string().uuid()
 const measureKey=z.enum(Object.keys(dimensionsCm) as [Dimension,...Dimension[]])
 const item=z.object({
+  flatLay:z.object({
+    version:z.literal(1),axis:z.number().int().min(-15).max(15),width:z.number().int().min(-20).max(20),
+    printAngle:z.number().int().min(-20).max(20).optional(),printScale:z.number().int().min(-20).max(20).optional()
+  }).strict().optional(),
   typeExample:z.boolean().optional(),
   fabricFamily:z.enum(fabricFamilies).optional(),
   imageKey:z.string().regex(/^[0-9a-f]{257}$/).optional(),
@@ -32,6 +39,8 @@ const item=z.object({
   color:z.enum(colors as [typeof colors[number],...typeof colors[number][]]),
   fit:z.enum(fits),pattern:z.enum(patterns),unavailable:z.boolean().optional(),
 }).refine(p=>Object.hasOwn(kinds[p.group],p.kind)&&
+  (!p.flatLay||!!layShape(p.kind))&&
+  (!(p.flatLay?.printAngle||p.flatLay?.printScale)||layShape(p.kind)==="short")&&
   (!p.fabricFamily||clothingSize(p))&&
   (!p.typeExample||usableExample(p.imageKey))&&
   Object.keys(p.garment??{}).every(k=>measuresFor(p.group,p.kind).includes(k as Dimension)))
@@ -221,7 +230,48 @@ export async function GET(req:Request){
     if(!session)return signedOut()
     if(!session.active)return locked(session.status)
     const {owner,email,db}=session
-    const image=new URL(req.url).searchParams.get("image")
+    const query=new URL(req.url).searchParams
+    const image=query.get("image")
+    const action=req.headers.get("x-drape")
+    const tag=await accountTag(owner)
+    if(query.has("download")&&action!=="download")return error("Use Download my wardrobe.",403)
+    if(query.has("space")||action==="download"){
+      if(req.headers.get("sec-fetch-site")==="cross-site")return error("Invalid request.",403)
+      if(req.headers.get("x-drape-account")!==tag)return error("Account changed.",409)
+      if(query.has("space")){
+        if(action!=="space"||query.get("space")!=="1")return error("Invalid request.",403)
+        const state=await readState(db,owner)
+        if(req.headers.get("x-drape-revision")!==String(state.revision))return error("Refresh your wardrobe.",409)
+        const refs=photoIds(records(state.entries))
+        let files=0,bytes=0,linked=0,previous=""
+        // List only the authenticated member's own folder, without fetching any photo.
+        // Stop on a pagination error instead of reporting a partial total.
+        const bucket=storage(db)
+        for(let page=0;;page++){
+          if(page>=21)throw Error()
+          const {data,error:problem}=await bucket.list(owner,{limit:500,offset:files,sortBy:{column:"name",order:"asc"}})
+          if(problem||!data||data.length>500)throw Error()
+          for(const file of data){
+            const size=file.metadata?.size
+            if(!file.name||file.name<=previous||typeof size!=="number"||!Number.isSafeInteger(size)||size<0)throw Error()
+            previous=file.name
+            bytes+=size
+            files++
+            if(file.name.endsWith(".webp")&&refs.delete(file.name.slice(0,-5)))linked++
+          }
+          if(data.length<500)break
+        }
+        if(state.revision!==await readRevision(db,owner))return error("Refresh your wardrobe.",409)
+        return Response.json({files,bytes,linked,missing:refs.size,other:files-linked},{headers})
+      }
+      if(query.has("download")){
+        if(query.get("download")!=="1"||image)return error("Invalid download.",400)
+        const state=await readState(db,owner)
+        // Saved pieces include Trash. Exclude account, admin and sync metadata.
+        const {bin,pending,settingsVersion,...wardrobe}=records(state.entries)
+        return Response.json({revision:String(state.revision),wardrobe:{...wardrobe,trashIds:bin?.ids??[]}},{headers})
+      }
+    }
     if(image){
       if(!id.safeParse(image).success)return error("Unknown photo.",404)
       const {data:file,error:problem}=await storage(db).download(photoPath(owner,image))
@@ -230,7 +280,6 @@ export async function GET(req:Request){
     }
     // Recheck membership and role on every request, even when clothes
     // stayed the same. Never use a client-supplied tag to select an owner.
-    const tag=await accountTag(owner)
     const identityFields={tag,email,admin:session.admin,canReadChangelog:session.admin}
     const known=req.headers.get("x-drape-revision")
     if(req.headers.get("x-drape-account")===tag&&known!==null&&/^(0|[1-9]\d*)$/.test(known)&&Number.isSafeInteger(Number(known))){
@@ -475,6 +524,7 @@ async function save(req:Request){
     const piece:Piece=a.op==="rear"?{...old!}:{...a.piece,photo:old?.photo??wish?.item.photo}
     const change=a.op==="wish"?undefined:a.back
     const front=form.get("photo"),back=form.get("back")
+    if(piece.flatLay&&!front&&!piece.photo)return error("Add a garment cutout first.")
     if(piece.typeExample&&(a.op==="wish"||!front&&!piece.photo))return error("Only a saved wardrobe cutout can be an example.")
     if(a.op==="put"&&piece.typeExample&&!front&&old?.imageKey&&old.imageKey!==piece.imageKey)
       return error("The photo changed. Reopen this piece and check its cutout.",412)
@@ -496,6 +546,7 @@ async function save(req:Request){
       if(file===null)continue
       if(!(file instanceof File)||file.size>limit||file.type!=="image/webp")return error("Choose a smaller "+side+" image.")
       const bytes=await file.arrayBuffer()
+      if(!stillSize(bytes))return error("The "+side+" cutout is incomplete or too large. Choose the original photo again to rebuild it.")
       if(!await validPhoto(new Uint8Array(bytes),file.type))return error("Choose a readable "+side+" WebP still image up to 20 megapixels and 8,192 pixels per side.")
       const image=crypto.randomUUID()
       if(side==="back"){

@@ -2,6 +2,7 @@
 import {useEffect,useState,useId} from "react"
 import {Download} from "lucide-react"
 import {picture,type Piece} from "./catalog"
+import {displayKey,type FlatLay} from "./flat-shape"
 import {cutoutURL,traceURL} from "./photo"
 import {svgFile,type Art} from "./vector"
 
@@ -16,9 +17,9 @@ function cache(pool:Map<string,Promise<Asset>>,key:string,build:()=>Promise<Asse
   if(pool.size>64)pool.delete(pool.keys().next().value!)
   return result
 }
-function getAsset(key:string,sample:boolean,draw:boolean){
+function getAsset(key:string,sample:boolean,draw:boolean,url:string,kind:string,settings?:FlatLay){
   const photo=cache(cutouts,key,async()=>{
-    const src=sample?key:await cutoutURL(key)
+    const src=sample?url:await cutoutURL(url,kind,settings)
     return {key,src,problem:!src}
   })
   if(!draw)return photo
@@ -30,13 +31,14 @@ function getAsset(key:string,sample:boolean,draw:boolean){
   })
 }
 export function useArt(p:Piece,draw:boolean){
-  const key=picture(p),sample=!!p.sample||!!key?.startsWith("blob:")
+  const url=picture(p),sample=!!p.sample||!!url?.startsWith("blob:")
+  const key=url&&!sample?displayKey(url,p.kind,p.flatLay):url
   const [result,set]=useState<Asset>()
   useEffect(()=>{
     let ignore=false
-    if(key&&(!sample||draw))getAsset(key,sample,draw).then(data=>{if(!ignore)set(data)})
+    if(url&&key&&(!sample||draw))getAsset(key,sample,draw,url,p.kind,p.flatLay).then(data=>{if(!ignore)set(data)})
     return ()=>{ignore=true}
-  },[key,draw,sample])
+  },[key,draw,sample,url,p.kind,p.flatLay])
   if(sample&&!draw)return {src:key,key,art:undefined,problem:false}
   return result?.key===key?result:undefined
 }

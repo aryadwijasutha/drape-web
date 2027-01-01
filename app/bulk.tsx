@@ -5,6 +5,9 @@ import {colors,fits,patterns,groupOf,type Piece,type Section} from "./catalog"
 import {photoProblem} from "./messages"
 import {processPhoto,type Processed,type Photo} from "./photo"
 import {identify} from "./identify"
+import {automaticLay,layShape} from "./flat-shape"
+import {describeCutout,wornHint} from "./lay-raster"
+import {useFlatPreview,FlatControls} from "./flat-controls"
 import {TypeSuggestion,ExampleChoice} from "./type-suggestion"
 import {Refine} from "./refine"
 import {BackDialog,PanelSummary} from "./panel-editor"
@@ -19,6 +22,11 @@ import {MeasurementPaste} from "./measurement-paste"
 import {WidthMode,Around} from "./width-mode"
 import {isGirth,widthName,dimensionsCm,measuresFor} from "./sizing"
 type Props={tagging?:boolean;owned:Piece[];files:File[];section:Section;worn:boolean;save:(item:Piece,file:Blob,edit?:BackEdit)=>Promise<boolean>;close:()=>void;finish:(count:number,section:Section)=>void}
+
+function BatchPhoto({photo,item,alt}:{photo?:Photo;item:Piece;alt:string}){
+  const view=useFlatPreview(photo?.blob,item.kind,item.flatLay)
+  return <img className="checker" src={view.url||photo?.url} alt={alt} aria-busy={view.busy}/>
+}
 
 const release=(p?:Photo)=>{if(p)URL.revokeObjectURL(p.url)}
 const dispose=(p?:Processed)=>{release(p?.original);release(p?.cutout)}
@@ -65,9 +73,10 @@ export function BulkAdd({tagging=true,owned,files,section,worn,save,close,finish
     update(list=>list.map(r=>!r.saved&&r.item.id===id?
       {...r,typeBatch:clear?undefined:r.typeBatch,chosen:r.chosen||!!changes.kind,colorChosen:r.colorChosen||!!changes.color,item:{...r.item,...changes}}:r))
   }
-  function prepared(row:Row,preview:Photo,manual:boolean):Partial<Row>{
-    const hint=manual?undefined:identify(preview,row.file.name,owned)
-    return {preview,manual,hint,item:{...row.item,typeExample:undefined,kind:row.chosen?row.item.kind:hint?.kind??"",
+  function prepared(row:Row,preview:Photo,manual:boolean,outline?:ReturnType<typeof describeCutout>):Partial<Row>{
+    const hint=manual?undefined:wornHint(identify(preview,row.file.name,owned),outline)
+    const flatLay=outline?(row.mask?row.item.flatLay:automaticLay()):undefined
+    return {preview,manual,hint,canFlatten:!!outline,item:{...row.item,flatLay,typeExample:undefined,kind:row.chosen?row.item.kind:hint?.kind??"",
       color:row.colorChosen?row.item.color:preview.color}}
   }
   function abandon(){
@@ -154,19 +163,20 @@ export function BulkAdd({tagging=true,owned,files,section,worn,save,close,finish
   function kindPicker(value:string,label:string,id:string,source:Row){
     return <ChooseType value={value} label={label} choose={kind=>fields(id,{kind})} disabled={!!working} placeholder="Select type" photo={source.manual?undefined:source.preview} hint={source.hint}/>
   }
-  return <Modal wide title="Bulk add" close={abandon}>
+  return <Modal wide tour={refining?undefined:"bulk"} title="Bulk add" close={abandon}>
     {selecting&&<BatchTypes candidates={candidates} filter={filter} apply={applyTypes} close={()=>selectTypes(false)}/>}
     {activeRear&&<BackDialog piece={activeRear.item} initial={activeRear.row.rear} close={()=>openRear("")} apply={next=>{patch(rearId,{rear:next});openRear("")}}/>}
     {refining?<Refine image={refining.image} worn={!!refining.row.manual} cancel={abandon} done={(mask,photo)=>{
       const row=refining.row
       release(row.preview);urls.current.add(photo.url)
-      patch(row.item.id,{...prepared(row,photo,false),mask,accepted:undefined})
+      const {width,height}=refining.image.source
+      patch(row.item.id,{...prepared(row,photo,false,worn?describeCutout(mask,width,height):undefined),mask,accepted:undefined})
       abandon()
     }}/>:preview?<div className="inset batch">
       <h2>Review before saving</h2>
       <p className="muted">{target==="Men"?"Menswear":"Womenswear"} · {ready.length} ready{attention.length?" · "+attention.length+" will stay in review":""}</p>
       <div className="save-grid">{ready.map(({item,row})=><article key={item.id}>
-        <img className="checker" src={row.preview?.url} alt={item.name}/>
+        <BatchPhoto photo={row.preview} item={item} alt={item.name}/>
         <strong>{item.name}</strong><small>{[item.kind,item.brand,item.size,item.fit,item.pattern].filter(Boolean).join(" · ")}</small>
         {item.typeExample&&<small>Type example</small>}
         {!!item.garment&&<small>{measuresFor(item.group,item.kind).filter(k=>item.garment?.[k]).map(k=>dimensionsCm[k]+" "+item.garment![k]+" cm").join(" · ")}</small>}
@@ -204,7 +214,7 @@ export function BulkAdd({tagging=true,owned,files,section,worn,save,close,finish
         const {item:p}=r
         const select=(key:"color"|"fit"|"pattern",choices:readonly string[])=><span className="select"><select aria-label={"Item "+(i+1)+" "+key} value={p[key]} onChange={e=>fields(p.id,{[key]:e.target.value})}>{choices.map(v=><option key={v}>{v}</option>)}</select><ChevronDown size={14}/></span>
         return <div key={p.id} className="batch-row">
-          <div><small className="queue-number">Item {i+1}</small>{r.preview&&<img className="checker" alt={r.file.name} src={r.preview.url}/>}
+          <div><small className="queue-number">Item {i+1}</small>{r.preview&&<BatchPhoto photo={r.preview} item={p} alt={r.file.name}/>}
           {r.preview&&!r.saved&&<button type="button" className="text" onClick={()=>edit(r)}><Pencil size={14}/>{r.manual?"Select":"Refine"}</button>}</div>
           {r.saved?<strong><Check size={16}/> Saved · {p.name||p.kind}</strong>:r.problem?<div role="alert">{r.file.name} · {r.problem}<button className="text" onClick={()=>retry(r)}><RotateCcw size={15}/> Retry</button></div>:<div className="batch-fields">
             <input maxLength={70} aria-label={"Item "+(i+1)+" name"} placeholder={p.kind?p.color+" "+p.kind.toLowerCase():"Item name (optional)"} value={p.name} onChange={e=>fields(p.id,{name:e.target.value})}/>
@@ -213,6 +223,7 @@ export function BulkAdd({tagging=true,owned,files,section,worn,save,close,finish
             <input maxLength={24} aria-label={"Item "+(i+1)+" size"} value={p.size??""} placeholder="Size" onChange={e=>fields(p.id,{size:e.target.value})}/>
             <input maxLength={50} aria-label={"Item "+(i+1)+" brand"} value={p.brand??""} placeholder="Brand" onChange={e=>fields(p.id,{brand:e.target.value})}/>
             <TypeSuggestion key={r.preview?.url} quality={r.preview?.quality} hint={r.hint} kind={p.kind} manual={!!r.chosen} pick={kind=>fields(p.id,{kind})}/>
+            {r.canFlatten&&layShape(p.kind)&&<FlatControls compact value={p.flatLay} change={flatLay=>fields(p.id,{flatLay})} busy={false} failed={false}/>}
             {!r.manual&&<ExampleChoice kind={p.kind} imageKey={r.preview?.quality?.key} value={p.typeExample} change={on=>fields(p.id,{typeExample:on||undefined})}/>}
             {p.kind&&supportsBack(groupOf(p.kind))&&<PanelSummary piece={p} edit={r.rear} onOpen={()=>openRear(p.id)}/>}
             {p.kind&&!supportsBack(groupOf(p.kind))&&r.rear?.file&&<span className="hint error">The back photo won’t be used for this category.</span>}

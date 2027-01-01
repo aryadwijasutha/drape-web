@@ -332,3 +332,5 @@
  .room .scene .graphics-sheet .quality-panel .measure-action small{display:block}
  .room .scene .graphics-sheet .quality-panel :is(button,summary){scroll-margin-top:5px}
 }
+
+.quality-panel .load-measurement p:first-of-type{white-space:pre-line;line-height:1.55;color:var(--ink);font-variant-numeric:tabular-nums}

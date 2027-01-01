@@ -10,6 +10,8 @@ export type Review={key?:string;preview?:keyof typeof previews;title:string;stat
 // Curated entry points open only existing read-only sample data. URLs
 // are fixed here rather than taken from release descriptions or the hash.
 export const previews={
+  compare:{label:"Compare sample outfits",url:"/demo?look=1&view=compare"},
+  swap:{label:"Try a sample swap",url:"/demo?look=0&view=swap"},
   women:{label:"Try women’s fit",url:"/demo?look=1&view=body"},
   body:{label:"Try body controls",url:"/demo?look=0&view=body"},
   hair:{label:"Try hair and face",url:"/demo?look=0&view=hair"},
@@ -21,7 +23,7 @@ export const previews={
   outfit:{label:"Try the sample outfit",url:"/demo?look=1"},
   room:{label:"Try the dressing room",url:"/demo?look=0"}
 } as const
-export type Release={preview?:keyof typeof previews;review?:Review[];id:string;version:number;date:string;area:Area;title:string;result:string;checks:string;note?:string}
+export type Release={earlierVersions?:number[];preview?:keyof typeof previews;review?:Review[];id:string;version:number;date:string;area:Area;title:string;result:string;checks:string;note?:string}
 export function findReleases(entries:Release[],query:string,area="",notes=false){
   const words=query.toLowerCase().replace(/\b(?:checkpoint|cp)\s*#?\s*(\d+\w*)\b/g,"#$1").replace(/\bversion\s*(\d+)\b/g,"v$1").trim().split(/\s+/)
   // Only treat a bare number as an ID when it is the full query.
@@ -30,7 +32,7 @@ export function findReleases(entries:Release[],query:string,area="",notes=false)
   return entries.filter(e=>{
     if(area&&e.area!==area||notes&&!e.note)return false
     const full=[e.area,e.date,e.title,e.result,e.checks,e.note,...(e.review??[]).flatMap(r=>[r.title,r.status,r.result,r.next])].join(" ").toLowerCase()
-    return words.every(q=>direct||/^#\d+[a-z]?$/.test(q)?e.id.toLowerCase()===q.replace("#",""):/^v\d+$/.test(q)?q==="v"+e.version:full.includes(q))
+    return words.every(q=>direct||/^#\d+[a-z]?$/.test(q)?e.id.toLowerCase()===q.replace("#",""):/^v\d+$/.test(q)?q==="v"+e.version||!!e.earlierVersions?.some(v=>q==="v"+v):full.includes(q))
   })
 }
 

@@ -15,6 +15,9 @@ for(const group of sections){
   assert(hits.length&&hits.every(t=>t.group===group))
 }
 const cases={
+  "ganti sepatu":"swap","swap one piece":"swap","tempel ukuran":"paste","LD PB":"paste",
+  "foto duplikat":"duplicate","redo cutout":"redo","cost per wear":"insights","most versatile":"insights",
+  "perangkat":"sync","newer edit":"sync",
   "sarung tangan":"accessory-layers","kaos kaki":"accessory-layers",
   "check my examples":"outline-check","cek contoh":"outline-check","baju favorit":"reference","just right":"reference","lebar dada":"flat","pit to pit":"flat","flat size chart":"flat","how to remove a person":"cutout","worn photo":"cutout","hapus latar belakang":"cutout",
   "recover missing fabric":"cutout","my shoes":"shoes","ukuran sepatu":"shoes",
@@ -35,5 +38,9 @@ assert.deepEqual(menuHelp(""),[])
 assert.deepEqual(menuHelp("  ?  "),[])
 assert.deepEqual(menuHelp("how do i remove a person").map(t=>t.slug),["cutout"])
 assert(menuHelp("avatar").length<=2)
+for(const query of ["replay tutorial","turn off tutorials","walkthrough","ulangi panduan","matikan tutorial"]){
+  assert.equal(menuHelp(query)[0]?.slug,"tools",query)
+  assert.equal(helpSearch(query,undefined,answers)[0]?.slug,"tools",query)
+}
 assert(answers.types.includes("sample dressing room")&&answers.feedback.startsWith("Prepare feedback"))
 console.log(ids.size,"answers in",sections.length,"topics and",Object.keys(cases).length,"English and Indonesian searches passed.")

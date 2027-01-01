@@ -1,8 +1,15 @@
 export const sections=["Dressing room","Fit & sizes","Photos","Wardrobe","Outfits & plans","Account"] as const
 export type HelpSection=typeof sections[number]
 export const topics=[
+  {"slug":"compare","group":"Dressing room","title":"Compare outfits in 3D","tags":"rotate outfits compare avatar looks turn compare side by side bandingkan pakaian putar"},
+  {"slug":"swap","group":"Dressing room","title":"Swap one piece","tags":"replace shoes ganti sepatu satu baju item swap change only shirt on you one piece pin"},
+  {"slug":"paste","group":"Fit & sizes","title":"Paste measurements from a size chart","tags":"ukuran tempel salin lingkar dada LD PB bahu chart paste garment inch inches cm"},
+  {"slug":"duplicate","group":"Photos","title":"Compare similar photos","tags":"possible duplicate compare photos duplicates skip upload duplikat foto sama kembar"},
+  {"slug":"redo","group":"Photos","title":"Undo and redo a cutout","tags":"redo undo cutout restore brush brushstroke salah potong ulangi penghapus kuas"},
+  {"slug":"insights","group":"Wardrobe","title":"How Drape counts wears","tags":"cost per wear days worn favorites most versatile wardrobe insights biaya pakai statistik sering dipakai"},
+  {"slug":"sync","group":"Account","title":"Review changes from another device","tags":"refresh sync two devices newer edit draft conflict price device sinkron simpan perangkat"},
   {"slug": "access", "group": "Account", "title": "Getting access", "tags": "sign in login password code account akun masuk reset email register"},
-  {"slug": "tools", "group": "Account", "title": "Finding tools", "tags": "tool finder menu navigation shortcut keyboard search find cari pintasan navigasi"},
+  {"slug": "tools", "group": "Account", "title": "Finding tools and replaying tutorials", "tags": "tool finder menu navigation shortcut keyboard ctrl k cmd k search find cari pintasan navigasi tutorial replay walkthrough section guide guides first visit show automatic turn off disable panduan ulang ulangi matikan tampilkan"},
   {"slug": "settings", "group": "Account", "title": "Changing your settings", "tags": "account profile gender male female settings section switch sync install pengaturan profil jenis kelamin perempuan pria wanita ganti"},
   {"slug": "laundry", "group": "Wardrobe", "title": "Laundry and repeat wears", "tags": "wash basket repeat disable enable laundry cucian baju kotor cuci wear again"},
   {"slug": "cutout", "group": "Photos", "title": "Adding a photo", "tags": "remove person people human worn shirt transparent white dark edges erase model gap sleeve hair collar neck remove skin outline person background cut out upload image link import foto orang latar belakang hapus dipakai webp"},

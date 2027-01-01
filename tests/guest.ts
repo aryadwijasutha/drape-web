@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import {sampleSet} from "../app/catalog"
 import {resolve,validSelection} from "../app/closet"
 import {looks} from "../app/sample-looks"
-import {applyDemo,demoStart,samples} from "../app/demo/session"
+import {applyDemo,demoStart,samples,initialDemo} from "../app/demo/session"
 import {slot,startTrip,snapshot} from "../app/travel"
 
 for(const [view,mode] of [["sizes","Side"],["auto","Auto"],["fabric","Fabric"],["cm","Cm"]] as const){
@@ -14,6 +14,9 @@ for(const [view,mode] of [["sizes","Side"],["auto","Auto"],["fabric","Fabric"],[
   assert.deepEqual(Object.keys(entry).sort(),["editor","look","planner","rotation","sizes"])
 }
 for(const view of ["body","hair","settings","admin","planner","measurement","auto/sizes","sizes%3F",""])assert.equal(demoStart("?view="+view).sizes,undefined)
+const swapStart=demoStart("?view=swap&look=1&item=private&apply=true")
+assert.deepEqual(swapStart,{look:looks[1],planner:false,editor:undefined,sizes:undefined,rotation:false,swap:true})
+assert.equal(demoStart("?view=swap-all").swap,undefined)
 const phoneTest=demoStart("?look=1&view=rotation&test=start")
 assert.deepEqual(phoneTest,{look:looks[0],planner:false,editor:undefined,sizes:undefined,rotation:true})
 assert.equal(demoStart("?view=body").rotation,false)
@@ -66,3 +69,22 @@ for(const [i,l] of looks.entries()){
   assert.deepEqual(s,samples(section,l,"2026-12-31"))
 }
 console.log("Guest demo passed for every showcase, sample calendar, save, removal, undo, reset and multi-outfit trip.")
+
+for(const [i,look] of looks.entries()){
+  const state=initialDemo(demoStart("?look="+i+"&view=compare&ids=private&title=ignore&photo=unknown"))
+  assert.equal(state.compared.length,3)
+  assert.equal(state.compared[0].title,look.name)
+  assert.equal(state.saved.length,0)
+  assert.equal(new Set(state.compared.map(d=>d.title)).size,3)
+  for(const [j,d] of state.compared.entries()){
+    assert.notEqual(d.ids,state.data.calendar[j].ids)
+    assert.equal(d.id,undefined)
+    assert(!d.photo)
+    assert(d.ids.every(id=>sampleSet(look.section).some(p=>p.id===id)))
+    const worn=resolve(d.ids,sampleSet(look.section),d.styling)
+    assert.equal(worn.length,d.ids.length)
+    assert(validSelection(worn,look.section))
+  }
+}
+assert.equal(initialDemo(demoStart("?view=compare-all")).compared.length,0)
+console.log("Twelve comparison previews across the four starting looks contain only valid sample items.")

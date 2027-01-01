@@ -1,4 +1,6 @@
 "use client"
+import {TourButton,TourScope} from "../../section-tour"
+import {Usage} from "./usage"
 import {useEffect,useState} from "react"
 import {ArrowUpRight,ArrowDown,CheckCircle2,ChevronDown,History,Info,RefreshCw,Search,X} from "lucide-react"
 import {caseNames,outfits,builds} from "../../rotation-cases"
@@ -51,11 +53,12 @@ export function ReleaseList({entries,progress}:{entries:Release[];progress?:Prog
   const visible=findReleases(updatesAfter(entries,after),query,area,notes)
   function reset(){setWindow("");type("");setArea("");onlyNotes(false)}
   return <>
-    <div className="release-caption"><History size={17}/>Admin <span>/</span> Drape Web 4.5</div>
-    <div className="release-title"><h1>Changelog</h1><span>Checkpoint {latest.id}</span></div>
+    <div className="release-caption"><History size={17}/>Admin <span>/</span> Drape Web</div>
+    <div className="release-title"><h1>Changelog</h1><TourScope account={progress?.account??"owner"}><TourButton topic="admin"/></TourScope><span>Checkpoint {latest.id}</span></div>
     <p className="release-lead">This release includes changes through checkpoint {latest.id}. Version numbers refer to the original development builds. {review&&<a href={"#cp-"+review.id} onClick={e=>{
       if(checkpointHash(location.hash)==="#"+review.id){e.preventDefault();type("#"+review.id);setArea("");onlyNotes(false);select(null)}
     }}>Beta review</a>}</p>
+    {progress?.account&&<Usage key={progress.account} account={progress.account}/>}
     {reviewState.summary(id=>{type("");setArea("");onlyNotes(false);setWindow(id)},!query&&!area&&!notes&&results?after:"")}
     <div className="release-filters">
       <label><Search size={18}/><input type="search" aria-label="Find a checkpoint" placeholder="Search changes, #48 or v72" value={query} onChange={e=>{unlink();type(e.target.value);select(results?"":null)}}/>

@@ -1,0 +1,37 @@
+import assert from "node:assert/strict"
+import {appendSample,inspectSync,readSync,byteSize,elapsed,type SyncSample} from "../app/sync-metrics"
+const run=async()=>{
+  let log:SyncSample[]=[]
+  const raw=JSON.stringify({name:"Café — 仮",id:"piece-id",profile:{secret:"sensitive"}})
+  const response=await readSync<{name:string}>(new Response(raw))
+  assert.equal(response.data.name,"Café — 仮")
+  assert.equal(response.bytes,Buffer.byteLength(raw))
+  assert.equal(inspectSync(log).conflictRate,undefined)
+  for(let i=1;i<=19;i++)log=appendSample(log,"refresh",i,i*100)
+  assert.equal(inspectSync(log).p95Size,undefined)
+  log=appendSample(log,"save",9000,response.bytes+9000)
+  log=appendSample(log,"unchanged",1,230)
+  log=appendSample(log,"conflict",15)
+  log=appendSample(log,"read-error",1)
+  const result=inspectSync(log)
+  assert.equal(result.p95Ms,19)
+  assert.equal(result.p95Size,1900)
+  assert.equal(result.conflictRate,50)
+  assert.equal(result.errors,1)
+  assert.equal(result.unchanged,1)
+  assert.equal(result.latest?.ms,9000)
+  assert.equal(result.lastCheck?.bytes,230)
+  assert(!/sensitive|piece-id|Café/.test(JSON.stringify(log)))
+  const first=log
+  for(let i=1;i<=120;i++)log=appendSample(log,"save",i,i*1000)
+  assert.equal(log.length,100)
+  assert.equal(first.length,23)
+  assert.equal(inspectSync(log).p95Ms,115)
+  for(const n of [-1,Infinity,NaN])assert.equal(appendSample(log,"save",n),log)
+  assert.equal(byteSize(266),"266 B")
+  assert.equal(byteSize(1000000),"1.00 MB")
+  assert.equal(elapsed(2400),"2.40 s")
+  await assert.rejects(()=>readSync(new Response("invalid")))
+  console.log("Verified byte sizes, capped history, conflict rate, nearest-rank p95 and exclusion of account content.")
+}
+void run()

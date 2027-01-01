@@ -21,10 +21,14 @@ export function demoStart(search:string){
   const rotation=view==="rotation"
   const check=readRotationCase(params)
   const start=check?looks.find(l=>l.section===check.section)!:rotation?looks[0]:look
-  return {look:start,planner:view==="planner",editor,sizes,rotation,...(check?{check}:{})}
+  return {look:start,planner:view==="planner",editor,sizes,rotation,...(check?{check}:{}),...(view==="swap"?{swap:true}:{}),...(view==="compare"?{compare:true}:{})}
 }
 export function initialDemo(initial:ReturnType<typeof demoStart>){
   const state=samples(initial.look.section,initial.look)
+  if(initial.compare){
+    // Reuse only this fixed sample set. A link cannot supply draft contents.
+    state.compared=state.data.calendar.slice(0,4).map(({ids,title,view,layout,styling})=>({ids:[...ids],title,view,layout,styling}))
+  }
   if(initial.check){
     const {offsets,ids,styling,title}=initial.check
     state.profile={...state.profile,...offsets}

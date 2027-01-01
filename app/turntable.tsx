@@ -1,4 +1,6 @@
 "use client"
+import {elapsed} from "./sync-metrics"
+import {assetTotals,directTrial,startReading,startupText,type Startup} from "./first-draw"
 import {TestHistory} from "./test-history"
 import {comparison,recentRuns,type Run,verdict} from "./test-summary"
 import type {Update} from "./frame-test"
@@ -127,6 +129,7 @@ export function Turntable({rotationEntry=false,mobileView,reviewBody=false,groom
   const [zoomArea,lookAt]=useState("Tops")
   const zone=reviewBody?"Tops":zoomArea
   const headshot=grooming?hairZoom:detail&&zone==="Head"
+  const inspection=!grooming&&detail&&(zone==="Waist"||zone==="Left cuff"||zone==="Right cuff")?zone:undefined
   const lower=zone==="Legs"||zone==="Shoes"
   const [options,settings]=useState(false)
   const [previews,preview]=useState<Record<string,BackEdit>>({})
@@ -334,13 +337,29 @@ export function Turntable({rotationEntry=false,mobileView,reviewBody=false,groom
     return ()=>{job++;clearTimeout(timer);observer.disconnect()}
   },[enabled,portrait,pixels,body])
   const surface=useRef<HTMLCanvasElement>(null)
+  const [startup,showStartup]=useState<Startup>()
+  const activated=useRef(false)
   useEffect(()=>{
     if(!real)return
     let alive=true,stage:typeof display
+    const start=performance.now()
+    let page=false
+    try{
+      page=fromTestLink&&!activated.current&&directTrial(performance.getEntriesByType("navigation")[0]?.name,location.href)
+    }catch{}
+    showStartup(undefined)
+    const take=startReading(start,page)
+    function drew(detailed:boolean,software:boolean){
+      if(!alive)return
+      const end=performance.now()
+      const reading=take(end,detailed,software,()=>assetTotals(
+        performance.getEntriesByType("resource") as PerformanceResourceTiming[],location.origin,page?0:start,end))
+      if(reading){activated.current=true;showStartup(reading)}
+    }
     const fallback=()=>{if(alive)fail(true)}
     import("./renderer").then(({studio})=>{
       if(!alive||!surface.current)return
-      stage=studio(surface.current,fallback,()=>{if(alive)lag(true)});connect(stage)
+      stage=studio(surface.current,fallback,()=>{if(alive)lag(true)},drew);connect(stage)
     }).catch(fallback)
     return ()=>{alive=false;stage?.dispose();connect(undefined)}
   },[real])
@@ -351,8 +370,8 @@ export function Turntable({rotationEntry=false,mobileView,reviewBody=false,groom
     try{display.outfit(body,maps,continuous,backPanel,tier,form)}catch{fail(true)}
   },[body,display,real,textures,items,portrait,material,continuous,backPanel,tier,pixels,form])
   useEffect(()=>{
-    if(real)display?.update({auto:mode==="Auto",angle,pose,playing:moving,zoom:detail,lower:lower&&!grooming,feet:zone==="Shoes"&&!grooming,headshot,reduced:!!shape||reduced})
-  },[real,display,mode,angle,pose,moving,detail,lower,zone,reduced,!!shape,headshot,grooming])
+    if(real)display?.update({inspection,auto:mode==="Auto",angle,pose,playing:moving,zoom:detail,lower:lower&&!grooming,feet:zone==="Shoes"&&!grooming,headshot,reduced:!!shape||reduced})
+  },[real,display,mode,angle,pose,moving,detail,lower,zone,inspection,reduced,!!shape,headshot,grooming])
   const width=close?960:600,height=close?1024:1320
   const buffer=useRef<{image:ImageData;z:Float32Array}|undefined>(undefined)
   useEffect(()=>{
@@ -384,7 +403,7 @@ export function Turntable({rotationEntry=false,mobileView,reviewBody=false,groom
       }
     }} onPointerUp={finishDrag} onPointerCancel={finishDrag} onLostPointerCapture={finishDrag}>
       {children}
-      {real&&<canvas ref={surface} className="turn-body" role="img" aria-label={(measuring?"Testing rotation":label)+(headshot?grooming?" · Hair and face":" · Head":detail?(zone==="Shoes"?" · Shoes":lower?" · Lower body":" · Upper body"):"")+" · "+pose+" 3D view of "+items.map(p=>p.name).join(", ")}/>}
+      {real&&<canvas ref={surface} className="turn-body" role="img" aria-label={(measuring?"Testing rotation":label)+(headshot?grooming?" · Hair and face":" · Head":detail?(inspection?" · "+inspection:zone==="Shoes"?" · Shoes":lower?" · Lower body":" · Upper body"):"")+" · "+pose+" 3D view of "+items.map(p=>p.name).join(", ")}/>}
       {active&&<canvas className="turn-body" width={width} height={height} ref={canvas} role="img" aria-label={label+" view of "+items.map(p=>p.name).join(", ")}/>}
     </div>
     {enabled&&shape&&<ShapeHandles control={shape} profile={profile} woman={section==="Women"} three={real}/>}
@@ -411,7 +430,7 @@ export function Turntable({rotationEntry=false,mobileView,reviewBody=false,groom
             <LayoutPicker {...mobileView.split} choose={layout=>pickView(()=>mobileView.split.choose(layout))}/>
             {real&&<>
               <h3>Zoom</h3>
-              <div className="sheet-switch zoom-zones">{["Full","Head","Tops","Legs","Shoes"].map(z=><button key={z} aria-pressed={detail?zone===z:z==="Full"} onClick={()=>pickView(()=>{lookAt(z==="Full"?"Tops":z);enlarge(z!=="Full")})}>{z}</button>)}</div>
+              <div className="sheet-switch zoom-zones">{["Full","Head","Tops","Waist","Legs","Shoes","Left cuff","Right cuff"].map(z=><button key={z} aria-pressed={detail?zone===z:z==="Full"} onClick={()=>pickView(()=>{lookAt(z==="Full"?"Tops":z);enlarge(z!=="Full")})}>{z}</button>)}</div>
               <h3>Angle</h3>
               <div className="sheet-switch">{[0,90,180,270].map((n,i)=><button key={n} aria-pressed={angle===n} onClick={()=>pickView(()=>turn(n))}>{["Front","Side","Back","Other side"][i]}</button>)}</div>
               <label className="sheet-line"><PersonStanding/>Pose<select aria-label="Choose pose" value={pose} onChange={e=>pickView(()=>setPose(e.target.value as Pose))}>
@@ -450,7 +469,13 @@ export function Turntable({rotationEntry=false,mobileView,reviewBody=false,groom
             {runs.length>1&&<p className="trial-change">{comparison(runs)}</p>}
             {score.median<30&&<button type="button" className="fallback-flat" onClick={()=>{settings(false);configure(false);useThree(false);turn(0)}}>Switch to 2D</button>}
           </section>}
-          <TestHistory runs={runs} clear={()=>{remember([]);tell(undefined)}}/>
+          {startup&&!draft&&!reviewBody&&!grooming&&<details className="test-history load-measurement">
+            <summary>First 3D draw · {elapsed(startup.first)}</summary>
+            <p>{startupText(startup)}</p>
+            <p>Time ends when the renderer submits the frame. Asset totals cover same-site scripts, styles, fonts, images and models. Your browser may reuse files or omit some sizes.</p>
+            {startup.page!==undefined&&<p>For a fresh test at 15 Mbps, aim for a first draw within 5 seconds of opening the page and up to 5 MB of initial assets. This test does not set your connection speed.</p>}
+          </details>}
+          <TestHistory startup={startup} runs={runs} clear={()=>{remember([]);tell(undefined)}}/>
           {!draft&&!grooming&&!reviewBody&&<button type="button" className="measure-action" onClick={measure} disabled={!readyToTest} aria-label="Test rotation for 30 seconds">
             <Gauge size={18}/><span>Test {display?.software?"rotation":mode} · 30s<small>{readyToTest?"One automatic turn. Keep this tab open.":"Preparing the avatar…"}</small></span>
           </button>}
@@ -466,13 +491,13 @@ export function Turntable({rotationEntry=false,mobileView,reviewBody=false,groom
           {form&&<button type="button" aria-pressed={sculpted} onClick={()=>{selectModel(v=>!v);dismiss()}}>
             <PersonStanding size={18}/><span>Detailed avatar<small>{sculpted?"Switch to the basic model":"Use sculpted details"}</small></span>{sculpted&&<Check size={17}/>}
           </button>}
-          {display?.software&&<p>Software mode. Turns use a smaller image. Full detail returns when you stop.</p>}
+          {display?.software&&<p>Software mode. Turns use a smaller image. {mode==="Auto"&&"Auto can reduce it further if rotation slows down. "}Full detail returns when you stop.</p>}
         </div></GraphicsPanel>}
         <div className="rig-buttons">
           {!reviewBody&&<button type="button" title={moving?"Pause motion":"Play motion"} aria-label={moving?"Pause motion":pose==="Walk"?"Play walk":"Play motion"} onClick={()=>play(!moving)}>{moving?<Pause size={17}/>:<Play size={17}/>}</button>}
           <button type="button" title={detail?"Full body":"Closer view"} aria-label={detail?"Full body":"Closer view"} onClick={()=>{if(grooming)frameHair(!hairZoom);else if(reviewBody)focusBody(!bodyZoom);else{lookAt("Tops");enlarge(!detail)}}}>{detail?<ZoomOut size={18}/>:<ZoomIn size={18}/>}</button>
           {detail&&!grooming&&!reviewBody&&<select className="fit-zoom" value={zone} onChange={e=>lookAt(e.target.value)} aria-label="Zoom area" title="Choose a close-up">
-            <option>Head</option><option>Tops</option><option>Legs</option><option>Shoes</option>
+            <option>Head</option><option>Tops</option><option>Waist</option><option>Legs</option><option>Shoes</option><option>Left cuff</option><option>Right cuff</option>
           </select>}
         </div>
         {reviewBody?null:!grooming?<div className="rig-options">

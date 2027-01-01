@@ -1,8 +1,11 @@
 "use client"
+import {usePageTour} from "./section-tour"
 import {useEffect,useMemo,useState} from "react"
 import {ShoppingBag,Pencil,Check} from "lucide-react"
 import {preferences,gaps,type ClosetData} from "./advisor"
 import {FitMemory} from "./size-ui"
+import {useFlatPreview} from "./flat-controls"
+import {useArt} from "./art"
 import {Menu} from "./ui"
 import {type Wish} from "./personal"
 import {all,sectionOf,picture,occasions,type Focus,type Piece,type Saved,type Section} from "./catalog"
@@ -22,7 +25,9 @@ function CheckResult({candidate,props,back,wishlist}:{candidate:Candidate;props:
   const {item,file,preview}=candidate
   const existing=data.wishes.find(w=>w.item.id===item.id)
   const [priority,setPriority]=useState<Wish["priority"]>(existing?.priority??"Medium")
-  const src=preview??picture(item)
+  const local=useFlatPreview(file,item.kind,item.flatLay)
+  const stored=useArt(item,false)
+  const src=local.url??preview??stored?.src??picture(item)
   const pool=demo?samples:owned
   const styles=data.tastes[section]??[]
   const check=useMemo(()=>rank([...pool,{...item,photo:src,sample:true}],all,item.id,saved,round,preferences([...owned,...samples],data,section,"Top picks")),[pool,item,src,owned,samples,saved,round,data,section])
@@ -129,6 +134,7 @@ export function Shopping(props:Props){
   const [seed,prefill]=useState<Piece>()
   const [version,reset]=useState(0)
   const [tab,change]=useState<Tab>("Check an item")
+  usePageTour(tab==="Wishlist"?"wishes":tab==="My sizes"?"memory":tab==="Wardrobe gaps"?"gaps":"shopping")
   function begin(p?:Piece,preview=false,fromSamples=false){
     prefill(p);change("Check an item");reset(v=>v+1);set(p&&preview?{item:p,fromSamples}:undefined);window.scrollTo({top:0})
   }

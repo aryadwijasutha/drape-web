@@ -201,3 +201,6 @@ dialog:has(.app-menu){width:min(620px,94vw)}
 @media(max-width:690px){
  .room .rack-title :is(.rack-lookup,.rack-density){min-width:44px;min-height:44px}
 }
+
+.phone-sheet .sheet-switch.zoom-zones{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px}
+.phone-sheet .zoom-zones button{padding:3px;min-height:42px}

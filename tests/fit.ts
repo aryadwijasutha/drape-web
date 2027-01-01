@@ -1,6 +1,6 @@
 import {extraWords,socks} from "../app/extra-types"
 import {strict as check} from "node:assert"
-import {type Piece, sections, sampleSet, fits, kinds, groups, groupOf} from "../app/catalog"
+import {type Piece, sections, sampleSet, secondSample, fits, kinds, groups, groupOf} from "../app/catalog"
 import {slot,defaults,dimensions,validSelection} from "../app/closet"
 import {boundsFor,accessoryBox,clothing,zIndex} from "../app/fit"
 import {surface,stretch,shoeProfile} from "../app/warp"
@@ -44,33 +44,46 @@ for(const section of sections){
     check(zIndex(piece("Sneakers"))<zIndex(piece("Jeans")))
     check(zIndex(piece("Sunglasses"))>zIndex(piece("Hijab")))
   }
-  // Include partial looks, every choice for each slot and every compatible
-  // combination of accessories. These are geometry tests, not image ratings.
-  // Preserve the original exhaustive product. Check all new accessory
-  // combinations separately so we do not repeat the same apparel geometry
-  // for every glove, cuff height, hat and glasses combination.
+  // Exercise the complete original product and the complete second
+  // collection separately. Cover cross-collection pairs below. Multiplying
+  // every new accessory by every shirt repeats identical garment geometry.
   const allItems=sampleSet(section)
-  let wardrobe=allItems.filter(p=>!Object.hasOwn(extraWords,p.kind))
-  let slots=Array.from(new Set(wardrobe.map(slot)))
   const s=dimensions(defaults(section),section==="Women")
-  const visit=(items:Piece[],i:number)=>{
-    if(i<slots.length){
-      visit(items,i+1)
-      for(const p of wardrobe)if(slot(p)===slots[i])visit([...items,p],i+1)
-      return
-    }
-    if(!items.length||!validSelection(items,section))return
+  const checked=new Set<string>()
+  function testLook(items:Piece[]){
+    if(!validSelection(items,section))return
     sets++
+    // Clothing bounds depend on the garments, shoes, belt and tie. Keep
+    // the full context for all accessories, including both wrist slots.
+    const key=items.filter(p=>p.group!=="Accessories"||p.kind==="Belt"||p.kind==="Tie").map(p=>p.id).join("/")
+    const known=checked.has(key)
     for(const p of items){
-      check(boundsFor(p,s,items).every(Number.isFinite))
+      if(!known||p.group==="Accessories")check(boundsFor(p,s,items).every(Number.isFinite))
       if(p.group==="Shoes")check.equal(zIndex(p),0)
       if(p.group==="Accessories")check(socks(p.kind)?zIndex(p)<0:zIndex(p)>2)
     }
+    if(!known)checked.add(key)
   }
-  visit([],0)
-  wardrobe=allItems.filter(p=>p.group==="Accessories")
-  slots=Array.from(new Set(wardrobe.map(slot)))
-  visit([piece("T-shirt"),piece("Jeans"),piece("Sneakers")],0)
+  function product(pool:Piece[],start:Piece[]){
+    const slots=Array.from(new Set(pool.map(slot))).map(k=>pool.filter(p=>slot(p)===k))
+    function visit(items:Piece[],i:number){
+      if(i===slots.length){testLook(items);return}
+      visit(items,i+1)
+      for(const p of slots[i]){
+        if(p.group==="One-pieces"&&items.some(q=>q.group==="Tops"||q.group==="Bottoms"))continue
+        if((p.group==="Tops"||p.group==="Bottoms")&&items.some(q=>q.group==="One-pieces"))continue
+        visit([...items,p],i+1)
+      }
+    }
+    visit(start,0)
+  }
+  const first=allItems.filter(p=>!secondSample(p)),second=allItems.filter(secondSample)
+  for(const stock of [first,second]){
+    product(stock.filter(p=>!Object.hasOwn(extraWords,p.kind)),[])
+    product(stock.filter(p=>p.group==="Accessories"),[piece("T-shirt"),piece("Jeans"),piece("Sneakers")])
+  }
+  for(const old of first)for(const fresh of second)testLook([old,fresh])
+  const wardrobe=allItems.filter(p=>p.group==="Accessories")
   for(const extra of wardrobe.filter(p=>Object.hasOwn(extraWords,p.kind))){
     for(const item of allItems.filter(p=>p.group!=="Accessories")){
       check(validSelection([item,extra],section))

@@ -1,5 +1,5 @@
-import type {Proposal,RequestLook} from "./complete"
-import {slot,validSelection,asLayer,canLayer} from "./closet"
+import type {MatchOption,Proposal,RequestLook} from "./complete"
+import {cleanStyle,type Styling,slot,validSelection,asLayer,canLayer} from "./closet"
 import {availableForMatching,all,type Piece,type Occasion} from "./catalog"
 import {preferences,signature} from "./advisor"
 import {rank} from "./style"
@@ -40,11 +40,27 @@ export function suggestSwap(job:RequestLook,id:string):Proposal{
     if(!look||result.bestRank===undefined||look.pieces.length!==pieces.length||!pieces.every(p=>look.pieces.includes(p)))continue
     const reason=pairingTip(extras,look.pieces)||look.why.find(line=>line.toLowerCase().includes(next.kind.toLowerCase()))||look.why[0]
     options.push({pieces,score:look.score,priority:result.bestRank+(liked.has(next.id)?.45:0),occasion:look.occasion,
-      reason:look.occasion+" · "+next.name+" replaces "+before.name+". "+reason})
+      reason:look.occasion+" · Try "+next.name+" instead of "+before.name+". "+reason})
   }
   if(!eligible)return fail("No other available "+(before.group==="Accessories"?before.kind.toLowerCase():"piece for this slot")+" with a different style. Your outfit is unchanged.")
   if(!options.length)return fail("No strong swap"+(goal===all?"":" for "+goal)+". Try a different piece or occasion. Your outfit is unchanged.")
   options.sort((a,b)=>b.priority-a.priority||b.score-a.score)
   const alternatives=varied(options,options[0]).map(({pieces,occasion,reason})=>({pieces,occasion,reason}))
   return {...alternatives[0],alternatives}
+}
+
+export function swapPreviews(original:Piece[],replace:string,options:MatchOption[],style?:Styling){
+  const before=original.find(p=>p.id===replace)
+  if(!before)return []
+  const seen=new Set(original.map(p=>p.id))
+  const result=[{item:before,choice:-1,pieces:original,styling:style}]
+  for(const [choice,{pieces}] of options.entries()){
+    const item=pieces.find(p=>!seen.has(p.id))
+    if(!item||slot(item)!==slot(before)||pieces.length!==original.length||
+      pieces.some(p=>p.id===replace)||!original.every(p=>p.id===replace||pieces.some(other=>other.id===p.id)))continue
+    result.push({item,choice,pieces,styling:cleanStyle(style,pieces)})
+    seen.add(item.id)
+    if(result.length===4)break
+  }
+  return result
 }

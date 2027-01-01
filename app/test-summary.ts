@@ -1,3 +1,4 @@
+import {startupText,type Startup} from "./first-draw"
 import type {Mode} from "./graphics"
 import type {Result} from "./frame-test"
 
@@ -33,8 +34,8 @@ export function verdict(r:Result){
 
 // List the fields explicitly. No account details, device IDs, wardrobe IDs,
 // garment names or photos belong in a result the tester may choose to share.
-export function testSummary(runs:Run[]){
-  return ["Drape · 3D rotation tests · newest first",...runs.slice(0,3).map(({snapshot:r,mode,pieces,moving},i)=>[
+export function testSummary(runs:Run[],startup?:Startup){
+  return ["Drape · 3D rotation tests · newest first",...(startup?[startupText(startup)]:[]),...runs.slice(0,3).map(({snapshot:r,mode,pieces,moving},i)=>[
     "#"+(runs.length-i)+" · "+mode+" · "+r.tier+" · "+(r.software?"software":"WebGL")+" · "+r.width+" × "+r.height+(r.adaptiveFrames?" final · "+r.adaptiveFrames+" frames at reduced resolution":""),
     pieces+" pieces · idle motion "+(moving?"on":"off")+" · "+r.frames+" frames in "+(r.elapsed/1000).toFixed(1)+" s",
     r.median+" FPS median · "+r.average+" FPS average · 95% of frame intervals within "+r.p95+" ms"+(r.meanWork===undefined?"":" · "+r.meanWork+" ms average draw call")

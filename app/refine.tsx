@@ -1,6 +1,8 @@
 "use client"
+import {TourButton} from "./section-tour"
 import {useState,useRef,useEffect,type CSSProperties,type PointerEvent} from "react"
-import {Eraser,Paintbrush,Undo2,RotateCcw,Check,Plus,Minus,Hand,ZoomIn,ZoomOut,Eye} from "lucide-react"
+import {emptySteps,commitStep,moveStep} from "./cut-history"
+import {Eraser,Paintbrush,Undo2,Redo2,RotateCcw,Check,Plus,Minus,Hand,ZoomIn,ZoomOut,Eye} from "lucide-react"
 import {localCorrection,omitted} from "./cut-correction"
 import {silhouette,usable} from "./silhouette"
 import {outline,type Mark,type Point} from "./selection"
@@ -20,7 +22,7 @@ export function Refine({image,done,cancel,worn=false}:Props){
   const [size,setSize]=useState(worn?2:5)
   const [keep,choose]=useState(true)
   const [eraser,erase]=useState(true)
-  const [history,collect]=useState<Snapshot[]>([])
+  const [history,collect]=useState(()=>emptySteps<Snapshot>())
   const [busy,setBusy]=useState(false)
   const [selecting,progress]=useState(false)
   const pixels=useRef<ImageData|null>(null)
@@ -54,7 +56,7 @@ export function Refine({image,done,cancel,worn=false}:Props){
   const [zoom,magnify]=useState(1)
   const [pan,move]=useState({x:0,y:0})
   const [hand,drag]=useState(false)
-  const current=useRef<{id:number;trace:Point[];at:Point;pan:Point}|null>(null)
+  const current=useRef<{id:number;trace:Point[];at:Point;pan:Point;before?:Snapshot}|null>(null)
   const radius=Math.max(1,Math.max(w,h)*size/200/zoom)
   const guider=mode==="Select"||mode==="Outline"
   const color=(v:boolean)=>v?"#18bb88dc":"#f14460dd"
@@ -90,9 +92,18 @@ export function Refine({image,done,cancel,worn=false}:Props){
   }
   useEffect(()=>{paint()},[edit,peek,removed,zoom,eraser,original,source])
   useEffect(()=>{canvas.current?.closest("dialog")?.scrollTo(0,0)},[])
-  function remember(){
-    const before={...edit,mask:mask.slice()}
-    collect(prev=>[...prev.slice(-11),before]);message("")
+  function snapshot():Snapshot{return {...edit,mask:mask.slice()}}
+  function remember(before=snapshot()){
+    collect(prev=>commitStep(prev,before));message("")
+  }
+  function travel(direction:"undo"|"redo"){
+    if(current.current||busy||original||pending.current)return
+    const next=moveStep(history,edit,direction)
+    if(!next)return
+    // The last Undo or Redo disables its own button. Keep keyboard shortcuts
+    // scoped to the editor even when the button can no longer hold focus.
+    canvas.current?.focus({preventScroll:true})
+    set(next.value);collect(next.steps);message("");preview(false);choose(true);drag(false)
   }
   function locate(e:PointerEvent<HTMLCanvasElement>){
     const rect=e.currentTarget.getBoundingClientRect()
@@ -136,7 +147,7 @@ export function Refine({image,done,cancel,worn=false}:Props){
     if(hand)return
     if(mode==="Select"){
       const next=[...marks,{points:f.trace,radius,keep}]
-      if(e.type==="pointercancel"||!f.trace.length){paint();return}
+      if(e.type==="pointercancel"||e.type==="lostpointercapture"||!f.trace.length){paint();return}
       progress(true);pending.current=true
       const job=engine.current??=createSelectionEngine(source)
       job.select(next,result=>{
@@ -150,7 +161,14 @@ export function Refine({image,done,cancel,worn=false}:Props){
         stopSelection()
         message("Couldn’t update this selection. Your previous cutout is safe. Try Outline or Brush.")
       })
-    }else set({...edit,ready:ready||eraser,marks:[]})
+    }else if(f.before){
+      if(e.type==="pointercancel"||e.type==="lostpointercapture"){
+        set(f.before)
+        return
+      }
+      remember(f.before)
+      set({...edit,ready:ready||eraser,marks:[]})
+    }
   }
   function changeMode(next:Mode){
     if(mode===next)return
@@ -171,27 +189,35 @@ export function Refine({image,done,cancel,worn=false}:Props){
     }catch{message("Couldn’t create this cutout. Try a different selection.")}
     finally{setBusy(false)}
   }
-  const hint=peek&&removed?"These pixels will be left out. If a sleeve or a print is visible here, recover it before saving.":peek?"Check the edges, collar and space under the sleeves. Switch backgrounds to spot gaps or leftover pixels.":focused?"Draw on the area to fix. Only nearby pixels can change. Increase the brush size to cover more.":mode==="Select"?"Mark fabric with Keep, including contrasting collars and prints. Use Remove on skin, hair and other clothes.":
+  const hint=peek&&removed?"These pixels will be left out. If a sleeve or a print is visible here, recover it before saving.":peek?worn?"Check the collar, sleeves and hem. Use cutout to preview a flat lay for tops, layers and bottoms.":"Check the edges, collar and space under the sleeves. Switch backgrounds to spot gaps or leftover pixels.":focused?"Draw on the area to fix. Only nearby pixels can change. Increase the brush size to cover more.":mode==="Select"?"Mark fabric with Keep, including contrasting collars and prints. Use Remove on skin, hair and other clothes.":
     mode==="Outline"?"Tap around the garment, following its edges. Finish the outline to keep only what’s inside.":
     mode==="Brush"?"Erase leftover edges or restore missing detail. Zoom in and use Move to pan.":"For flat lays, adjust how much background to remove. This replaces the current mask."
-  return <div className="inset fine">
+  return <div className="inset fine" onKeyDown={e=>{
+    if(!(e.ctrlKey||e.metaKey)||e.altKey||e.nativeEvent.isComposing)return
+    const key=e.key.toLowerCase()
+    if(key!=="z"&&key!=="y")return
+    e.preventDefault();e.stopPropagation()
+    if(!e.repeat)travel(key==="y"||e.shiftKey?"redo":"undo")
+  }}>
+    <TourButton topic={worn?"worn":"refine"} place="dialog"/>
     <h2>{worn?"Select the garment":"Refine cutout"}</h2>
     <p className="muted">{hint}</p>
     <div className="cut-work">
       <div className="cut-view">
         <div className="checker cut-canvas" data-check={peek?backdrop:"Grid"}>
-          <canvas ref={canvas} width={w} height={h} style={{aspectRatio:w+"/"+h,"--ratio":w/h,
+          <canvas ref={canvas} tabIndex={-1} width={w} height={h} style={{aspectRatio:w+"/"+h,"--ratio":w/h,
             transform:`translate(${pan.x}px,${pan.y}px) scale(${zoom})`,cursor:hand?"grab":peek?"default":"crosshair"} as CSSProperties}
             aria-label={peek?removed?"Removed pixels":"Garment to keep":"Garment cutout brush area"}
             onPointerDown={e=>{
-              if(!e.isPrimary||e.button!==0||pending.current||busy||original||(!hand&&(peek||mode==="Auto")))return
+              if(current.current||!e.isPrimary||e.button!==0||pending.current||busy||original||(!hand&&(peek||mode==="Auto")))return
+              e.currentTarget.focus({preventScroll:true})
               if(!hand){
-                if(mode!=="Select")remember()
-                else message("")
-                if(mode==="Outline"){set({...edit,points:[...points,locate(e)]});return}
+                message("")
+                if(mode==="Outline"){remember();set({...edit,points:[...points,locate(e)]});return}
               }
               e.currentTarget.setPointerCapture(e.pointerId)
-              current.current={id:e.pointerId,trace:[],pan,at:{x:e.clientX,y:e.clientY}}
+              current.current={id:e.pointerId,trace:[],pan,at:{x:e.clientX,y:e.clientY},
+                before:!hand&&mode==="Brush"?snapshot():undefined}
               mark(e)
             }}
             onPointerMove={mark} onLostPointerCapture={finish} onPointerUp={finish} onPointerCancel={finish}/>
@@ -233,7 +259,7 @@ export function Refine({image,done,cancel,worn=false}:Props){
         </label>}
         {mode==="Outline"&&<button type="button" className="btn outline" disabled={points.length<3} onClick={()=>{
           remember();set({...edit,mask:outline(source,points),marks:[],points:[],mode:"Brush",ready:true});drag(false)
-        }}>Finish outline · {points.length} points</button>}
+        }}>Finish outline · {points.length} {points.length===1?"point":"points"}</button>}
         {mode==="Auto"&&<label className="track"><span>Background removal<output>{amount}%</output></span>
           <input aria-label="Background removal" type="range" min={0} max={100} value={amount} disabled={peek||busy}
             onChange={e=>{const value=+e.currentTarget.value;remember();set({...edit,amount:value,marks:[],mask:silhouette(source,value,true),ready:!worn})}}/></label>}
@@ -245,9 +271,10 @@ export function Refine({image,done,cancel,worn=false}:Props){
           <input aria-label="Brush size" type="range" min={1} max={18} value={size} onChange={e=>setSize(+e.currentTarget.value)}/></label>}
         </>}
         <div className="cut-tools">
-          <button type="button" className="text" disabled={!history.length} onClick={()=>{
-            set(history.at(-1)!);collect(history.slice(0,-1));message("");preview(false);choose(true);drag(false)
-          }}><Undo2 size={16}/>Undo</button>
+          <button type="button" className="text" disabled={!history.past.length||original} aria-keyshortcuts="Control+z Meta+z"
+            onClick={()=>travel("undo")}><Undo2 size={16}/>Undo</button>
+          <button type="button" className="text" disabled={!history.future.length||original} aria-keyshortcuts="Control+Shift+z Meta+Shift+z Control+y"
+            onClick={()=>travel("redo")}><Redo2 size={16}/>Redo</button>
           <button type="button" className="text" aria-label="Hold to see original" title="Hold to compare with original"
             onPointerDown={e=>{e.currentTarget.setPointerCapture(e.pointerId);compare(true)}} onLostPointerCapture={()=>compare(false)}
             onKeyDown={e=>{if(e.key===" "||e.key==="Enter")compare(true)}} onKeyUp={()=>compare(false)} onBlur={()=>compare(false)}>

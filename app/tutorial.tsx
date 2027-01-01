@@ -4,7 +4,7 @@ import {Check,Plus,Smartphone} from "lucide-react"
 import {Modal} from "./ui"
 
 const steps=[
-  {title:"Welcome to Drape",text:"Start with your own clothes or try the samples. To choose your avatar and which clothes you see, tap your initials and open Profile in Settings.",pieces:["olive","khaki","white"]},
+  {title:"Welcome to Drape",text:"Overview shows your clothes by category and color. Open Menu to find a tool. A short tutorial appears the first time you visit each section. Tap ? to replay it anytime.",pieces:["olive","khaki","white"]},
   {title:"Add your clothes",text:"Upload a photo, paste a link or use Bulk add for several items. If someone is wearing it, choose Worn photo first. Mark the garment, preview the cutout, then confirm the details.",pieces:["oxford","denim","cap"]},
   {title:"Find a combination",text:"Combine pieces from any collection. Pin your favorites, pick an occasion and use Complete look to try up to three combinations.",pieces:["rose","satin","purse"]},
   {title:"Create your avatar",text:"In the dressing room, open Edit avatar to adjust measurements or use a photo. In 3D, drag to turn or tap the pose name. In 2D, use Front and Back. The back is estimated unless you supply a picture.",pieces:["plain","denim","white"]},

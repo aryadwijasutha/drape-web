@@ -45,15 +45,16 @@ export function describe(pieces:Piece[], occasion:Occasion) {
   const [top,bottom]=pieces
   const shoe=pieces.find(p=>p.group==="Shoes"), layered=pieces.find(p=>p.group==="Layers")
   const accessory=pieces.find(p=>p.group==="Accessories")
+  const shoeLabel=(kind:string)=>kind==="Other shoes"?"shoes":kind.toLowerCase()
   const main=layered||top
   const casual=occasion==="Casual"||occasion==="Streetwear"||occasion==="Vacation"
   const text=(c:Color)=>c.toLowerCase()
   if(top.group==="One-pieces"){
     const simple=top.pattern==="Solid"
     const lines=[simple?"The "+text(top.color)+" "+top.kind.toLowerCase()+" creates a single, uninterrupted line.":"The "+top.pattern.toLowerCase()+" "+top.kind.toLowerCase()+" gives the look its focal point."]
-    if(shoe)lines.push(shoe.color===top.color?"Matching "+text(shoe.color)+" "+shoe.kind.toLowerCase()+" carry that color down to the ground.":"The "+text(shoe.color)+" "+shoe.kind.toLowerCase()+(casual?" keep the outfit relaxed.":" add contrast at the hem."))
+    if(shoe)lines.push(shoe.color===top.color?"Matching "+text(shoe.color)+" "+shoeLabel(shoe.kind)+" carry that color down to the ground.":"The "+text(shoe.color)+" "+shoeLabel(shoe.kind)+(casual?" keep the outfit relaxed.":" add contrast at the hem."))
     if(layered)lines.push("Wear the "+layered.kind.toLowerCase()+" open to show the shape underneath.")
-    if(accessory)lines.push("The "+text(accessory.color)+" "+accessory.kind.toLowerCase()+(accessory.color===shoe?.color?" ties in with the shoes.":" adds a finishing detail."))
+    if(accessory)lines.push("Finish with the "+text(accessory.color)+" "+accessory.kind.toLowerCase()+(accessory.color===shoe?.color?" to echo the shoes.":"."))
     return lines
   }
   const colorLine=main.color===bottom.color?
@@ -67,8 +68,8 @@ export function describe(pieces:Piece[], occasion:Occasion) {
   else fitLine=casual?"Leave the "+top.kind.toLowerCase()+" untucked for an easy finish.":occasion==="Workout"?"Keep the layers light for easy movement.":top.kind==="Suit & tie"?"The tailored lines keep the look formal from collar to hem.":"Tuck the "+top.kind.toLowerCase()+" into the "+bottom.kind.toLowerCase()+" for a defined waist."
   if(top.kind==="Knit top"&&["Wide-leg trousers","Jeans","Midi skirt"].includes(bottom.kind))fitLine="The fitted knit balances the extra volume below the waist."
   if(top.kind==="Blouse"&&bottom.kind.includes("skirt"))fitLine="Tuck the blouse into the skirt to keep the waistline clear."
-  const finish = shoe&&accessory&&accessory.color===shoe.color?"The "+text(shoe.color)+" "+accessory.kind.toLowerCase()+" picks up the color of the "+shoe.kind.toLowerCase()+".":
-    shoe?"The "+text(shoe.color)+" "+shoe.kind.toLowerCase()+(["Sneakers","Trainers","Running shoes","Sandals","Canvas shoes"].includes(shoe.kind)?" keep the look relaxed.":" give the outfit a polished finish."):""
+  const finish = shoe&&accessory&&accessory.color===shoe.color?"The "+accessory.kind.toLowerCase()+" and "+shoeLabel(shoe.kind)+" share the same "+text(shoe.color)+" tone.":
+    shoe?"The "+text(shoe.color)+" "+shoeLabel(shoe.kind)+(["Sneakers","Trainers","Running shoes","Sandals","Canvas shoes"].includes(shoe.kind)?" keep the look relaxed.":" give the outfit a polished finish."):""
   return [colorLine,fitLine,finish].filter(Boolean).map(s=>s[0].toUpperCase()+s.slice(1))
 }
 function evaluate(items:Piece[],o:Occasion){

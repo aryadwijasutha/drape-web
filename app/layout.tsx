@@ -24,6 +24,7 @@ import "./type-library.css";
 import "./phone.css";
 import "./after-add.css";
 import "./access.css";
+import "./section-tour.css";
 import {Recovery} from "./feedback-ui";
 export const metadata: Metadata = {
   title: "Drape — Your personal wardrobe",

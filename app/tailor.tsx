@@ -24,7 +24,7 @@ export function Tailored({p,s,all,draw}:Props){
   const rect={x:x-w/2-3,y:y-h/2-3,w:w+6,h:h+6}
   const bounds={x:rect.x,y:rect.y,width:rect.w,height:rect.h}
   const item=useArt(p,false)
-  const img=useCloth(key||"blank",item?.src,m.panels,rect,m.cuff>250,draw)
+  const img=useCloth(item?.key||key||"blank",item?.src,m.panels,rect,m.cuff>250,draw)
   const c=img?.tone??palette[p.color]
   return <g data-fabric={img?.tone}>
     <defs>

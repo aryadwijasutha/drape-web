@@ -10,7 +10,7 @@ import {outfitScan,versatility} from "./style"
 
 export function StyleEditor({styles,section,save,close,busy}:{styles:Aesthetic[];section:Section;save:(s:Aesthetic[])=>void;close:()=>void;busy:boolean}){
   const [choice,set]=useState(styles)
-  return <Modal wide close={close} title="Style profile"><div className="inset">
+  return <Modal wide tour="style" close={close} title="Style profile"><div className="inset">
     <h2>Style profile</h2><p className="muted">Pick up to three styles for your {section==="Men"?"male":"female"} avatar. Matches and shopping suggestions will favor these styles.</p>
     <div className="taste-grid">{aesthetics.map(s=>{
       const active=choice.includes(s)
@@ -33,7 +33,7 @@ export function LockEditor({items,chosen,change,close}:{items:Piece[];chosen:Pie
       (q.group==="One-pieces"&&["Tops","Bottoms"].includes(p.group))
     set([...selected.filter(q=>!replaces(q)),p])
   }
-  return <Modal title="Lock pieces" wide close={close}><div className="inset lock-editor">
+  return <Modal tour="locks" title="Lock pieces" wide close={close}><div className="inset lock-editor">
     <h2>Lock pieces</h2><p className="muted">Each match will include everything you lock. Choose one piece per category. A one-piece replaces a top and bottom.</p>
     <div className="lock-bar"><div className="chosen-pieces">{selected.map(p=><button key={p.id} aria-label={"Unlock "+p.name} onClick={()=>toggle(p)}><span className="tiny"><PieceImage p={p}/></span>{p.name}<X size={15}/></button>)}</div>
       <button className="text" onClick={()=>set([])}>Clear</button><button className="btn primary" onClick={()=>change(selected.map(p=>p.id))}><LockKeyhole size={16}/>Apply{selected.length?" ("+selected.length+")":""}</button>

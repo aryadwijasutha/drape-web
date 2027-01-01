@@ -206,7 +206,7 @@ export function BackDialog({piece,initial,close,apply,body,maps,busy=false,demo=
     <div className="footer"><button type="button" disabled={busy} className="btn outline" onClick={close}>Cancel</button>
       <button type="button" disabled={blocked} className="btn primary" onClick={()=>dirty?apply(edit):close()}><Check size={17}/>{busy?"Saving…":dirty?confirm:"Done"}</button></div>
   </div>
-  return createPortal(<Modal wide title="Back detail" close={close}>
+  return createPortal(<Modal wide tour={refining&&pending?undefined:"back"} title="Back detail" close={close}>
     {refining&&pending?<div data-unsaved="true"><Refine image={pending} worn={false} cancel={()=>{refine(false);if(!pending.cutout)stage(undefined)}} done={(alpha,cutout)=>{
       stage({...pending,alpha,cutout,original:{...pending.original,url:URL.createObjectURL(pending.original.blob)}})
       update({mode:"photo",...centered},{file:cutout.blob,remove:false,example:false})

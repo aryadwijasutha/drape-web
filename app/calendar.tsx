@@ -212,7 +212,7 @@ export function Calendar({notify,initialDay,trip,section,items,entries,saved,dra
       </div>
     </Modal>}
     {rating&&<RatingEditor entry={rating} commit={commit} busy={busy} close={()=>{if(!busy)rate(undefined)}}/>}
-    {editing&&<Modal wide title="Outfit details" close={()=>{if(!busy)edit(undefined)}}>
+    {editing&&<Modal wide tour="plan" title="Outfit details" close={()=>{if(!busy)edit(undefined)}}>
       <div className="inset planner-form" data-unsaved={JSON.stringify(editing)!==original.current}><h2>{editing.id?"Edit outfit":copying?"Copy outfit":"Add outfit"}</h2>{copying&&<p className="hint">Choose a date for the new copy. The original will stay on your calendar.</p>}
         <div className="split">
           <label className="field">Date<input type="date" aria-invalid={!dateOK} value={editing.day} min="1900-01-01" max="9999-12-31" onChange={e=>edit({...editing,day:e.target.value,worn:editing.worn&&e.target.value<=today})}/></label>

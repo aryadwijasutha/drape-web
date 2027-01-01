@@ -1,0 +1,83 @@
+/* The ? stays in the page toolbar or beside the dialog close button.
+   The walkthrough uses a separate layer without locking document scroll. */
+button.tour-trigger{
+  display:inline-grid;place-items:center;flex:none;vertical-align:middle;
+  width:42px;height:42px;padding:0;border-radius:50%;color:#50566c;
+  background:white;border:1px solid #dde0eb;line-height:1
+}
+button.tour-trigger svg{width:23px;height:23px;stroke-width:1.95}
+button.tour-trigger:is(:hover,[aria-expanded=true]){background:var(--soft);color:#304bdb;border-color:#c7d1ff}
+.tour-trigger.tour-dialog{position:absolute;top:15px;right:60px;z-index:9;width:40px;height:40px}
+.tour-trigger.tour-inline{width:38px;height:38px;border-color:transparent}
+.flat-switch{display:flex;align-items:center;gap:6px;min-width:0}
+.flat-switch>.segments{flex:1;min-width:0}
+.shop-form .fine{position:relative}
+.shop-form .fine .tour-dialog{right:6px}
+.dialog-body:has(>.tour-dialog)>.inset>h2:first-child,
+.dialog-body:has(>.tour-dialog) :is(.editor-title,.app-menu>h2),
+.fine:has(>.tour-dialog)>h2{margin-right:81px}
+.dialog-body:has(>.tour-dialog) .prefs-head{padding-right:106px}
+[data-tour-focus]{outline:2px solid #4861ef!important;outline-offset:3px;box-shadow:0 0 0 6px #526aff18}
+:is(div,section)[data-tour-focus]:not(.segments){border-radius:14px}
+.walk-card{
+  position:fixed;inset:auto;margin:0;z-index:1000;isolation:isolate;
+  width:min(370px,calc(100vw - 24px));max-height:calc(100dvh - 28px);
+  padding:14px 21px 10px;border:1px solid #d2dafa;border-radius:21px;
+  background:white;color:var(--ink);box-shadow:0 12px 52px #1c245a25,0 2px 9px #1c245a0b;
+  font:1rem/1.48 DM,Arial,sans-serif;letter-spacing:-.015em;text-align:left;
+  overflow:auto;overscroll-behavior:contain;white-space:normal;overflow-wrap:anywhere;
+  animation:walk-in .15s ease-out
+}
+.walk-card:focus-visible{outline:3px solid #7389fd;outline-offset:2px}
+.walk-heading,.walk-actions,.walk-preference,.walk-card button{display:flex;align-items:center}
+.walk-heading{gap:12px;min-height:35px}
+.walk-heading strong{font-size:.94rem;color:#304bd2;line-height:1.24}
+.walk-heading span{font-size:.875rem;font-weight:550;color:#62677b;white-space:nowrap;margin-left:auto;font-variant-numeric:tabular-nums}
+.walk-heading button{border-radius:50%;background:#f4f5fa;color:#4d536b;min-width:36px;height:36px;justify-content:center;margin-right:-5px}
+.walk-heading button:hover,.walk-actions button:first-child:hover{background:var(--soft);color:#304bd2}
+.walk-progress{display:flex;gap:5px;margin:10px 0 15px}
+.walk-progress i{flex:1;height:4px;background:#e9ebf6;border-radius:6px}
+.walk-progress i[data-filled=true]{background:var(--blue)}
+.walk-card h3{font-size:1.3rem;letter-spacing:-.035em;line-height:1.22;margin:0 0 6px}
+.walk-card p{font-size:1rem;line-height:1.46;margin:0;color:#454956}
+.walk-actions{justify-content:space-between;gap:7px;margin:16px 0 10px}
+.walk-actions button{justify-content:center;min-height:42px;font-size:.95rem;font-weight:650;border-radius:30px;gap:5px}
+.walk-actions button:first-child{padding:0 14px;margin-left:-10px;color:#424961}
+.walk-actions .walk-next{min-width:91px;background:var(--blue);color:white;padding:0 17px}
+.walk-actions .walk-next:hover{background:#2946db}
+.walk-preference{min-height:40px;gap:9px;border-top:1px solid #eaebf3;padding-top:6px;color:#50566c;font-size:.875rem;cursor:pointer}
+.walk-preference input{accent-color:var(--blue);height:17px;width:17px;margin:0;flex-shrink:0}
+@keyframes walk-in{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:reduce){.walk-card{animation:none}}
+@media(min-width:1060px) and (max-width:1320px){
+  .member-bar .user-actions{gap:8px}
+  .bar.shell.member-bar{grid-template-columns:minmax(max-content,1fr) auto minmax(max-content,1fr)}
+}
+@media(max-width:690px){
+  .member-bar .user-actions{gap:7px}
+  .member-bar .tour-trigger,.demo-info .tour-trigger{border-color:transparent;width:40px;height:40px}
+  .demo-nav .demo-info{gap:2px;padding-inline:0}
+  .tour-trigger.tour-dialog{top:10px;right:56px}
+  .walk-card{padding:12px 17px 8px;border-radius:19px}
+  body:has(.member-bar)>.walk-card{max-height:calc(100dvh - 92px - env(safe-area-inset-bottom))}
+  .walk-actions button,.walk-preference{min-height:44px}
+  .walk-heading button{width:40px;height:40px}
+  .walk-progress{margin:7px 0 10px}
+}
+@media(max-width:390px){
+  .member-bar .user-actions{gap:4px}
+  .member-bar .identity .brand{gap:4px}
+  .demo-nav .demo-bar .dark{padding-inline:8px}
+  .demo-nav .demo-info .tour-trigger{width:36px}
+  .demo-nav .brand svg{display:none}
+}
+@media(max-width:350px){
+  .member-bar .identity .brand svg{display:none}
+  .member-bar .user-actions{gap:3px}
+  .demo-nav .demo-info{gap:0}
+  .demo-nav .demo-settings{width:37px}
+  .walk-card{padding:8px 14px 6px}
+  .walk-card p{line-height:1.37}
+  .walk-actions{margin:10px 0 4px}
+  .walk-heading{gap:7px}
+}

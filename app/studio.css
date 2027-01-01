@@ -88,3 +88,34 @@
 
 .cut-controls .local-mask{cursor:pointer;min-height:40px;align-self:stretch}
 .local-mask input{width:19px;height:19px;flex:none;accent-color:var(--blue)}
+.fine .cut-tools{display:grid;grid-template-columns:1fr 1fr;gap:5px}
+.fine .cut-tools button.text{display:flex;justify-content:center;align-items:center;min-height:40px;border:1px solid var(--line);border-radius:12px;padding:6px;line-height:1.2}
+.fine .cut-tools button.text:disabled{opacity:.48}
+.fine .cut-tools button.text:hover:not(:disabled){background:var(--wash)}
+@media(max-width:410px){.fine .cut-tools button.text{font-size:.83rem;gap:4px}}
+
+/* Keep the reversible garment view together with the image, including in
+   a narrow editor or when the tuning controls are expanded. */
+.with-size .photo-field:has(.flat-choice){position:static}
+.flat-choice{display:grid;gap:7px;min-width:0;align-items:start}
+.flat-choice .segments{display:grid;grid-template-columns:1fr 1fr;width:100%;background:var(--soft,#eff2fa)}
+.flat-choice .segments button{display:flex;align-items:center;min-height:36px;font-size:.87rem;padding:0 5px;white-space:nowrap}
+.flat-choice .segments button[aria-pressed=true]{color:var(--blue)}
+.flat-choice .hint,.flat-choice .flat-suggest{margin:0;font-size:.825rem;line-height:1.48;text-align:left}
+.flat-choice .flat-suggest{padding:9px 12px;border-radius:12px;background:#f1f4ff;color:#374261}
+.flat-choice .flat-suggest .text{display:inline-flex;min-height:26px;font-size:inherit}
+.flat-choice details{font-size:.85rem}
+.flat-choice summary,.flat-choice details button{display:flex;cursor:pointer;align-items:center;gap:7px;min-height:34px;color:var(--blue);font-weight:650;list-style:none}
+.flat-choice summary::-webkit-details-marker{display:none}
+.flat-choice summary:after{content:"+";margin-left:auto;font-size:1.1rem}
+.flat-choice details[open] summary:after{content:"−"}
+.flat-choice details[open]{padding:4px 12px 9px;border-radius:14px;background:#f6f7fb}
+.flat-choice details label{display:grid;gap:0;margin-top:7px}
+.flat-choice details label span{display:flex;justify-content:space-between;align-items:center;font-weight:600}
+.flat-choice output{font-variant-numeric:tabular-nums;color:var(--blue)}
+.flat-choice details input[type=range]{display:block;width:100%;height:31px;accent-color:var(--blue);cursor:pointer;padding:0;margin:0}
+.flat-choice .print-sliders{padding-bottom:4px;border-bottom:1px solid #dde3f1}
+@media (min-width:370px){.flat-choice .print-sliders{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:19px}}
+.flat-choice .flat-actions,.flat-choice .flat-actions a{display:flex;align-items:center;justify-content:space-between;gap:7px;flex-wrap:wrap}
+.flat-choice .flat-actions a{min-height:38px;text-decoration:none;font-size:.85rem;color:var(--blue);font-weight:650}
+.flat-choice.compact{grid-column:1/-1;max-width:340px}

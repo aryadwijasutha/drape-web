@@ -91,7 +91,7 @@ export function Settings({current,cloud,install,choice,close,guide,appearance,ba
   function toggleStyle(s:Aesthetic){
     style({...styles,[target]:active.includes(s)?active.filter(t=>t!==s):[...active,s]})
   }
-  return <Modal wide title="Settings" close={close}>
+  return <Modal wide tour="settings" title="Settings" close={close}>
     <div className={"prefs"+(detail?" prefs-detail":"")} data-unsaved={dirty}>
       <div className="prefs-menu">
         <h2>Settings</h2>
@@ -186,7 +186,7 @@ export function Settings({current,cloud,install,choice,close,guide,appearance,ba
 }
 
 export function Laundry({pieces,close,busy,clean,browse}:{pieces:Piece[];close:()=>void;busy:boolean;clean:(p:Piece[])=>void;browse:()=>void}){
-  return <Modal title="Laundry" close={close}><div className="inset laundry-list">
+  return <Modal tour="laundry" title="Laundry" close={close}><div className="inset laundry-list">
     <h2>Laundry</h2>
     {pieces.length?<><p className="muted">{pieces.length} {pieces.length===1?"piece":"pieces"} across both collections. Clean items return to matching unless you paused them separately.</p>
       {pieces.map(p=><div key={p.id} className="laundry-row">

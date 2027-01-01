@@ -1,5 +1,6 @@
 import assert from "node:assert/strict"
 import {samples,women,combinedSamples,all,occasions,typeScore,type Focus,type Piece,sectionOf} from "../app/catalog"
+import {swapPreviews} from "../app/swap"
 import {suggest,type RequestLook} from "../app/complete"
 import {validSelection,resolve,asLayer,slot,cleanStyle} from "../app/closet"
 import {rank} from "../app/style"
@@ -22,6 +23,17 @@ for(const pool of [samples,women])for(const goal of [all,...occasions] as const)
       assert.equal(JSON.stringify(request),snapshot)
       assert.equal(!!options.length,!!result.pieces.length)
       assert.equal(new Set(options.map(r=>signature(r.pieces.map(p=>p.id)))).size,options.length)
+      const previews=swapPreviews(look.pieces,original.id,options)
+      assert.equal(previews.length,1+options.length)
+      assert.equal(previews[0].item,original)
+      assert.equal(previews[0].choice,-1)
+      for(const [i,option] of options.entries()){
+        assert.equal(previews[i+1].pieces,option.pieces)
+        assert.equal(previews[i+1].choice,i)
+        assert(!previews[0].pieces.some(p=>previews[i+1].item.id===p.id))
+        assert(option.reason.includes(" instead of "))
+      }
+      assert.equal(JSON.stringify(request),snapshot)
       cases++
       for(const choice of options){
         const replaced=choice.pieces.find(p=>!look.pieces.includes(p))!

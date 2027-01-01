@@ -132,6 +132,14 @@ globalThis.fetch=async(input,init)=>{
    const out={revision:changes.revision}
    return Response.json(request.headers.get("accept")?.includes("object")?out:[out])
  }
+ if(path==="/storage/v1/object/list/drape-photos"){
+   const data=await request.json()
+   assert.equal(data.prefix.replace(/\/$/,""),user.id)
+   assert.equal(data.limit,500)
+   assert.deepEqual(data.sortBy,{column:"name",order:"asc"})
+   const names=[...photos.keys()].filter(k=>k.startsWith(user.id+"/")).sort().slice(data.offset,data.offset+data.limit)
+   return Response.json(names.map(k=>({name:k.split("/")[1],metadata:{size:photos.get(k).byteLength}})))
+ }
  if(path.startsWith("/storage/v1/object/")){
    const key=path.split("/drape-photos/").at(-1)
    if(request.method==="DELETE"){
@@ -247,7 +255,12 @@ try{
  const damaged=Buffer.from(photo.subarray(0,48))
  assert.equal((await write(first,tag,{op:"put",piece:shirt},damaged)).status,400)
  assert.equal(photos.size,0)
- const shirtResponse=await write(first,tag,{op:"put",piece:shirt},photo)
+ const flatLay={version:1,axis:-3,width:2,printAngle:5,printScale:-8}
+ assert.equal((await write(first,tag,{op:"put",piece:{...shirt,flatLay}})).status,400)
+ assert.equal((await write(first,tag,{op:"put",piece:{...shirt,flatLay:{...flatLay,printAngle:35}}},photo)).status,400)
+ assert.equal((await write(first,tag,{op:"put",piece:{...shirt,kind:"Dress shirt",flatLay}},photo)).status,400)
+ assert.equal(photos.size,0)
+ const shirtResponse=await write(first,tag,{op:"put",piece:{...shirt,flatLay}},photo)
  assert.equal(shirtResponse.status,200)
  const image=(await shirtResponse.json()).pieces[0].photo
  assert.ok(image)
@@ -256,6 +269,23 @@ try{
  assert.equal(second.wardrobe.guided,true)
  assert.equal(second.account.tag,tag)
  assert.equal(second.wardrobe.pieces[0].id,shirt.id)
+ assert.deepEqual(second.wardrobe.pieces[0].flatLay,flatLay)
+ async function privateRead(jar,query,action,account=tag,revision=states.get(a).revision,siteType="same-origin"){
+   globalThis.testJar=jar
+   const headers={"X-Drape":action,"X-Drape-Account":account,"X-Drape-Revision":String(revision),"sec-fetch-site":siteType}
+   const result=await api.GET(new Request(site+"/api/wardrobe?"+query,{headers}))
+   assert.match(result.headers.get("cache-control"),/no-store/)
+   return result
+ }
+ assert.equal((await privateRead(first,"space=1","space",tag,0)).status,409)
+ assert.equal((await privateRead(first,"download=1","")).status,403)
+ assert.equal((await privateRead(first,"download=1","download",tag,0,"cross-site")).status,403)
+ assert.equal((await privateRead(first,"space=1","space","wrong")).status,409)
+ assert.deepEqual(await (await privateRead(first,"space=1","space")).json(),{files:1,linked:1,missing:0,other:0,bytes:photo.length})
+ const copy=await (await privateRead(phone,"download=1","download")).json()
+ assert.equal(copy.revision,String(second.wardrobe.revision))
+ assert.deepEqual(copy.wardrobe.pieces[0].flatLay,flatLay)
+ assert(!("account" in copy.wardrobe||"pending" in copy.wardrobe||"settingsVersion" in copy.wardrobe))
  assert.deepEqual(Buffer.from(await (await get(phone,image)).arrayBuffer()),photo)
  assert.equal((await write(phone,tag,{op:"favorite",id:shirt.id,on:true})).status,200)
  assert.deepEqual((await read(first)).wardrobe.favorites,[shirt.id])
@@ -340,7 +370,7 @@ try{
  assert.equal((await changesAPI(other)).status,403)
  const release=await (await changesAPI(first)).json()
  const through=release.entries[0].id
- assert.equal(through,"97")
+ assert.equal(through,"118")
  assert.equal(release.entries.find(r=>r.id==="88").area,"Navigation")
  assert.equal(new Set(release.entries.map(r=>r.id)).size,release.entries.length)
  assert.equal(release.progress.account,tag)
@@ -495,6 +525,15 @@ try{
  assert.equal(photos.size,2)
  assert.equal((await write(first,tag,{op:"delete",id:shirt.id})).status,200)
  const trashed=(await read(first)).wardrobe
+ assert.equal((await privateRead(other,"image="+backKey,"download")).status,409)
+ assert.equal((await privateRead(other,"space=1","space")).status,409)
+ assert.equal((await privateRead(other,"download=1","download")).status,409)
+ const binCopy=await (await privateRead(first,"download=1","download")).json()
+ assert.deepEqual(binCopy.wardrobe.trashIds,[shirt.id])
+ assert.equal(binCopy.wardrobe.pieces[0].rear.image,backKey)
+ assert(!JSON.stringify(binCopy).includes("84/iphone"))
+ assert.deepEqual(await (await privateRead(first,"space=1","space")).json(),{files:2,linked:2,missing:0,other:0,bytes:photo.length*2})
+ console.log("Flat lay, private downloads, Trash and member-scoped Supabase storage totals passed.")
  assert.equal(trashed.pieces.length,0)
  assert.equal(trashed.trash.length,1)
  assert.equal(trashed.calendar[0].ids.length,2)

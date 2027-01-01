@@ -120,7 +120,7 @@ export function WardrobeTools({data,busy,start,testing,selection,close,changeSam
   const title=page==="examples"?"Type examples":page==="manage"?"Manage wardrobe":page==="bin"?"Trash":page==="empty"?"Empty Trash permanently?":selection?"Move "+count(review.length)+" to Trash?":"Delete all my clothes?"
   const toggle=(items:Piece[],drop:boolean)=>choose(drop?checked.filter(key=>!items.some(p=>p.id===key)):[...new Set([...checked,...idsOf(items)])])
   const pending=data.cleanupPending
-  return <Modal title={title} close={close} key={page}>
+  return <Modal title={title} tour={page==="manage"||page==="examples"||page==="bin"?page:undefined} close={close} key={page}>
     <div className="inset wardrobe-tools">
       {((page==="examples"||page==="bin"||page==="review"&&!selection)&&start==="manage"||page==="empty")&&<button className="text back-tools" disabled={busy} onClick={()=>{go(page==="empty"?"bin":"manage");search("");type("");confirm(false)}}><ArrowLeft size={16}/>{page==="empty"?"Trash":"Manage wardrobe"}</button>}
       <h2>{title}</h2>

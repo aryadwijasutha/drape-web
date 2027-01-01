@@ -1,4 +1,6 @@
 "use client"
+import {LookFitting} from "./look-fitting"
+import {Rotate3d} from "lucide-react"
 import {WhyPass} from "./why-pass"
 import {useMemo,useState,type PointerEvent,useEffect} from "react"
 import {X,Heart,Undo2,Sun,CloudRain,CloudSun,Snowflake,Star} from "lucide-react"
@@ -92,11 +94,16 @@ export function TasteDeck({options,stock,data,section,busy,commit,accepted=0}:{a
     </div>
   </section>
 }
-export function Comparison({list,close,remove,profile,stock,section,open,plan,photo}:{list:Draft[];close:()=>void;remove:(i:number)=>void;profile:Profile;stock:Piece[];section:Section;open:(d:Draft)=>void;plan:(d:Draft)=>void;photo?:Draft}){
+export function Comparison({startRotating=false,list,close,remove,profile,stock,section,open,plan,photo}:{startRotating?:boolean;list:Draft[];close:()=>void;remove:(i:number)=>void;profile:Profile;stock:Piece[];section:Section;open:(d:Draft)=>void;plan:(d:Draft)=>void;photo?:Draft}){
   const [onPhoto,show]=useState(false)
-  return <Modal wide title="Compare outfits" close={close}><div className="inset comparison">
+  const [rotating,rotate]=useState(startRotating)
+  if(rotating)return <Modal wide tour="compare" title="Compare outfits" close={close}>
+    <LookFitting list={list} stock={stock} profile={profile} section={section} grid={()=>rotate(false)} open={open} plan={plan}/>
+  </Modal>
+  return <Modal wide tour="compare" title="Compare outfits" close={close}><div className="inset comparison">
     <h2>Compare outfits · {list.length}/4</h2>
     <p className="muted">Choose up to four looks to compare. These previews stay in this tab.</p>
+    <button type="button" className="compare-rotate" onClick={()=>rotate(true)}><Rotate3d size={18}/>Compare on a rotating avatar</button>
     {photo?.photo&&<div className="segments">{["Avatar","My photo"].map((v,i)=><button key={i} aria-pressed={onPhoto===!!i} onClick={()=>show(!!i)}>{v}</button>)}</div>}
     <div className="comparison-grid" style={{gridTemplateColumns:"repeat("+Math.max(2,list.length)+",minmax(0,1fr))"}}>{list.map((d,i)=>{
       const pieces=resolve(d.ids,stock,d.styling)

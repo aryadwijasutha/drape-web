@@ -22,8 +22,11 @@ export default function Privacy(){
       <p>Items in Trash still count toward your storage allowance. Restoring a piece also restores its saved photos. Empty Trash to delete the selected items permanently. If photo cleanup is interrupted, use Retry in Wardrobe management.</p>
       <h2>Optional photos and measurements</h2>
       <p>The original try-on and avatar photos stay in the browser. If you save a photo avatar, its cropped face texture, face shape and chosen body settings sync with your account. You can remove the face in Edit avatar and save again, or use a manual avatar from the start.</p>
+      <h2>Private copies and diagnostics</h2>
+      <p>Download my wardrobe in Settings → Account &amp; sync creates a private copy with saved avatar details, measurements, outfits and items in Trash. You can include garment photos. Keep downloaded files private. Checking an existing copy happens in this browser.</p>
+      <p>Sync timings and recent image transfer counts stay in this tab. Photo storage checks only the files in your own account.</p>
       <h2>Control and removal</h2>
-      <p>Drape uses session cookies and remembers wardrobe display preferences on this device. Sign out on shared devices. Delete individual items from the wardrobe. Closing the tab, signing out or losing access doesn’t delete your account.</p>
+      <p>Drape uses session cookies and remembers wardrobe display preferences and tutorial choices on this device. Sign out on shared devices. Delete individual items from the wardrobe. Closing the tab, signing out or losing access doesn’t delete your account.</p>
       <p>Saved data is retained until removed. To request a copy, correction or account deletion, {email&&/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)?<>email <a href={"mailto:"+email}>{email}</a></>:"contact the person who invited you"} from your registered email. Backups may retain copies until they expire. Never send passwords or email codes to support.</p>
     </main>
   </div>

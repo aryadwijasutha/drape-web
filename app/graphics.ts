@@ -38,10 +38,13 @@ export function bufferSize(tier:Tier,height:number,ratio:number,software:boolean
 }
 // Keep the projection and aspect ratio identical. The model, texture
 // dimensions and stationary frame are never downsampled by this policy.
-export function turnBuffer(tier:Tier,height:number,ratio:number,software:boolean,moving:boolean,adaptive=false){
+export function turnBuffer(tier:Tier,height:number,ratio:number,software:boolean,moving:boolean,adaptive=false,underPressure=false){
   const still=bufferSize(tier,height,ratio,software)
   if(!moving||!software&&(!adaptive||tier==="high"))return still
-  const units=Math.max(30,Math.round(still.height/11*(software?.75:.8)))
+  // Rasterizing on the CPU already uses a smaller moving canvas. A
+  // sustained slow turn in Auto gets one further step, down to 144 x 264.
+  const lighter=software&&adaptive&&underPressure&&tier==="performance"
+  const units=Math.max(lighter?24:30,Math.round(still.height/11*(lighter?.6:software?.75:.8)))
   return {width:units*6,height:units*11}
 }
 // Ignore the first frame, tab switches and isolated stalls during an outfit change.

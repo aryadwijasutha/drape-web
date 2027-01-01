@@ -1,3 +1,5 @@
+import type {FlatLay} from "./flat-shape"
+import {flatten} from "./lay-raster"
 import { colors, palette, type Color } from "./catalog"
 
 import {inspectPhoto,type Quality} from "./photo-review"
@@ -31,6 +33,7 @@ async function make(ctx:CanvasRenderingContext2D):Promise<Photo>{
   }
   const color=[...votes].sort((a,b)=>b[1]-a[1])[0]?.[0]||"Black"
   const blob=await new Promise<Blob>((resolve,reject)=>ctx.canvas.toBlob(b=>b?resolve(b):reject(),"image/webp",.9))
+  if(blob.type!=="image/webp")throw Error("This browser couldn’t create a WebP cutout. Try a different browser.")
   return {color,blob,url:URL.createObjectURL(blob)}
 }
 import {silhouette,usable,bounds,type Raster} from "./silhouette"
@@ -60,11 +63,17 @@ async function decode(file:Blob){
   ctx.drawImage(img,0,0,w,h);img.close()
   return ctx
 }
-export async function processPhoto(file:Blob):Promise<Processed>{
+export async function processPhoto(file:Blob,existing=false):Promise<Processed>{
   const ctx=await decode(file)
   const source=ctx.getImageData(0,0,ctx.canvas.width,ctx.canvas.height)
   const alpha=silhouette(source)
   const original=await make(ctx)
+  // A saved transparent cutout is already cropped. Keep its original
+  // bytes when revisiting the item instead of compressing the edges again.
+  if(existing&&source.data.some((value,i)=>i%4===3&&value<64)&&bounds(alpha,source.width,source.height)){
+    const cutout={...original,blob:file,url:URL.createObjectURL(file),quality:inspectPhoto(source,alpha)}
+    return {source,alpha,original,cutout}
+  }
   return {source,alpha,original,cutout:await maskedPhoto(source,alpha)}
 }
 export async function storedPhoto(url:string){
@@ -72,8 +81,29 @@ export async function storedPhoto(url:string){
   if(!response.ok)throw Error("Image unavailable")
   return response.blob()
 }
-export async function cutoutURL(url:string){
+// Work only on the isolated cutout. Decode the same bytes before and
+// after a save so the preview and the saved wardrobe agree.
+function flatCanvas(ctx:CanvasRenderingContext2D,kind:string,settings:FlatLay){
+  const source=ctx.getImageData(0,0,ctx.canvas.width,ctx.canvas.height)
+  const flat=flatten(source,silhouette(source),kind,settings)
+  if(!flat)return
+  const out=canvas(flat.width,flat.height),frame=out.createImageData(flat.width,flat.height)
+  frame.data.set(flat.data)
+  out.putImageData(frame,0,0)
+  return out
+}
+export async function flatPreview(blob:Blob,kind:string,settings:FlatLay){
+  const out=flatCanvas(await decode(blob),kind,settings)
+  if(!out)return
+  const result=await new Promise<Blob|null>(done=>out.canvas.toBlob(done,"image/webp",.96))
+  if(result?.type==="image/webp")return URL.createObjectURL(result)
+}
+export async function cutoutURL(url:string,kind="",settings?:FlatLay){
   const ctx=await decode(await storedPhoto(url))
+  if(settings){
+    const flat=flatCanvas(ctx,kind,settings)
+    if(flat)return flat.canvas.toDataURL("image/webp",.96)
+  }
   const source=ctx.getImageData(0,0,ctx.canvas.width,ctx.canvas.height)
   const alpha=silhouette(source)
   if(!usable(alpha,source.width,source.height))return

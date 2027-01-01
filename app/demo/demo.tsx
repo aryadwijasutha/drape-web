@@ -1,4 +1,6 @@
 "use client"
+import {TourScope,HeaderTour} from "../section-tour"
+import {demoPages} from "../section-guides"
 import {useRoomExit} from "../leave-room"
 import {Notice} from "../feedback-ui"
 import {useState,useEffect} from "react"
@@ -43,20 +45,21 @@ export function Demo({signedIn}:{signedIn:boolean}){
 function Session({initial,reset,signedIn}:{signedIn:boolean;initial:Initial;reset:()=>void}){
   const {gate,leave}=useRoomExit()
   const [section,choose]=useState<Section>(initial.look.section)
-  const [collection,filter]=useState<CollectionFilter>("Both")
+  const [collection,filter]=useState<CollectionFilter>(initial.swap?initial.look.section:"Both")
   const [state,setState]=useState(()=>initialDemo(initial))
   const [profiles]=useState(()=>({Men:samples("Men",initial.look).profile,Women:samples("Women",initial.look).profile}))
   const [page,show]=useState<Page>(initial.planner?"planner":"room")
   const [context,setContext]=useState<Plan>({})
   const [cache]=useState<Record<string,TripSetup>>({})
   const [confirm,ask]=useState(false)
-  const [compare,display]=useState(false)
+  const [compare,display]=useState(!!initial.compare)
   const [last,remember]=useState<Removal[]>()
   const [toast,say]=useState<{text:string}>()
   const [roomKey,reopen]=useState(0)
   const [entryEditor,openEditor]=useState(initial.editor)
   const [entrySizes,openSizes]=useState(initial.sizes)
   const [entryRotation,openRotation]=useState(initial.rotation)
+  const [entrySwap,openSwap]=useState(!!initial.swap)
   const {data,draft,profile,saved,compared,trips}=state
   const items=catalogSamples
   function patch(change:Partial<DemoState>){
@@ -97,7 +100,7 @@ function Session({initial,reset,signedIn}:{signedIn:boolean;initial:Initial;rese
   }
   const button=compared.length?<button className="text compare-open" onClick={()=>display(true)}>Compare ({compared.length})</button>:null
 
-  return <div className="demo">
+  return <TourScope account="demo"><div className="demo">
     <a href="#content" className="skip-link">Skip to content</a>
     <header><div className="shell demo-nav">
       <div className="demo-bar">
@@ -114,13 +117,13 @@ function Session({initial,reset,signedIn}:{signedIn:boolean;initial:Initial;rese
             <Icon size={17}/>{label}{key==="saved"&&saved.length>0?" ("+saved.length+")":""}
           </button>)}
         </div>
-        <div className="demo-info"><span title="Demo changes reset on refresh">Demo <span>· Resets on refresh</span></span>
+        <div className="demo-info"><HeaderTour topic={demoPages[page]}/><span title="Demo changes reset on refresh">Demo <span>· Resets on refresh</span></span>
           <button className="text" aria-label="Reset demo" title="Reset demo" onClick={()=>ask(true)}><RotateCcw size={16}/></button>
         </div>
       </div>
     </div></header>
     <main id="content" tabIndex={-1} className={"shell demo-main"+(page==="room"?" room-main":"")} key={section}>
-      {page==="room"&&<Room demo gate={gate} openEditor={entryEditor} openSizes={entrySizes} openRotation={entryRotation} onEditorOpen={()=>{openEditor(undefined);openSizes(undefined);openRotation(false)}} key={roomKey} section={section} items={items} available={visibleSamples(collection)} source={<h2>Sample wardrobe</h2>}
+      {page==="room"&&<Room demo gate={gate} openEditor={entryEditor} openSizes={entrySizes} openRotation={entryRotation} openSwap={entrySwap} onEditorOpen={()=>{openEditor(undefined);openSizes(undefined);openRotation(false);openSwap(false)}} key={roomKey} section={section} items={items} available={visibleSamples(collection)} source={<h2>Sample wardrobe</h2>}
         personal={data} profile={profile} draft={draft} saved={bookmarks} count={saved.length} change={draft=>patch({draft})}
         busy={false} commit={commit} notify={notify} plan={plan} compare={pin} comparison={button}/>}
       {page==="planner"&&<Calendar notify={notify} section={section} items={items} entries={data.calendar} saved={saved} draft={draft}
@@ -145,7 +148,7 @@ function Session({initial,reset,signedIn}:{signedIn:boolean;initial:Initial;rese
       <div className="footer"><button className="btn outline" onClick={()=>ask(false)}>Cancel</button>
         <button className="btn primary" onClick={reset}>Reset demo</button></div>
     </div></Modal>}
-    {compare&&<Comparison list={compared} section={section} stock={items} profile={profile} open={open} plan={plan}
+    {compare&&<Comparison startRotating={!!initial.compare} list={compared} section={section} stock={items} profile={profile} open={open} plan={plan}
       close={()=>display(false)} remove={i=>{patch({compared:compared.filter((_,j)=>i!==j)});if(compared.length===1)display(false)}}/>}
     {last&&<div className="removal-feedback" role="region" aria-label="Calendar undo">
       <span role="status">Removed {describeRemoval(last)} from calendar</span>
@@ -153,5 +156,5 @@ function Session({initial,reset,signedIn}:{signedIn:boolean;initial:Initial;rese
       <button className="clear-query" aria-label="Dismiss undo" onClick={()=>remember(undefined)}><X size={17}/></button>
     </div>}
     {toast&&<Notice text={toast.text}/>}
-  </div>
+  </div></TourScope>
 }

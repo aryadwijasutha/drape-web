@@ -6,7 +6,7 @@ export type EditPick=Partial<Record<TextField,{key:string;side:"mine"|"saved"}>>
 const fieldLabels:Partial<Record<keyof Piece,string>>={
   section:"collection",kind:"type",group:"category",color:"color",fit:"fit",pattern:"pattern",
   brand:"brand",size:"size",garment:"measurements",fitNote:"fit note",typeExample:"training example",
-  fabricFamily:"fabric",photo:"front photo",imageKey:"cutout",rear:"back details"
+  flatLay:"flat lay",fabricFamily:"fabric",photo:"front photo",imageKey:"cutout",rear:"back details"
 }
 const display=(v:string|number|undefined)=>typeof v==="number"?rupiah(v):v??"No price"
 export function reviewEdit(original:Piece,latest:Piece|undefined,draft:Piece,picks:EditPick={}){

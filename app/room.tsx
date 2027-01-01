@@ -1,11 +1,14 @@
 "use client"
+import {usePageTour} from "./section-tour"
+import {nearRack} from "./rack-window"
+import {CompareSwaps} from "./compare-swaps"
 import {swapBase} from "./swap"
 import {ArrowLeftRight} from "lucide-react"
 import {cardPieces,changes} from "./look-variety"
 import {WhyPass} from "./why-pass"
 import {headwear,eyewear} from "./extra-types"
 import {useCallback,useMemo,useRef,useState,useEffect,type ReactNode} from "react"
-import {all,occasions,type Focus,type Saved} from "./catalog"
+import {secondSample,all,occasions,type Focus,type Saved} from "./catalog"
 import {signature,type ClosetData} from "./advisor"
 import {suggest,type RequestLook,type Proposal} from "./complete"
 import {ChevronDown,Sparkles,Shuffle,Pin,SlidersVertical,Heart,ThumbsDown,Grid2X2,Grid3X3,Search,ChevronRight,Layers,Columns2} from "lucide-react"
@@ -36,7 +39,7 @@ import {Ruler} from "lucide-react"
 import {MeasurementFields,initialValues,readValues} from "./measurements"
 
 type EditorPage="Body"|"Measurements"|"From photo"|"Hair"
-type Props={gate?:ExitGate;use3D?:boolean;idleMotion?:boolean;openEditor?:EditorPage;openSizes?:"Side"|"Auto"|"Fabric"|"Cm";openRotation?:boolean;onEditorOpen?:()=>void;personal:ClosetData&{settingsVersion?:string};saved:Saved[];compare:(d:Draft)=>void;comparison:ReactNode;plan:(d:Draft)=>void;section:Section;items:Piece[];available:Piece[];draft:Draft;change:(d:Draft)=>void;profile:Profile;source:ReactNode;
+type Props={gate?:ExitGate;use3D?:boolean;idleMotion?:boolean;openEditor?:EditorPage;openSizes?:"Side"|"Auto"|"Fabric"|"Cm";openRotation?:boolean;openSwap?:boolean;onEditorOpen?:()=>void;personal:ClosetData&{settingsVersion?:string};saved:Saved[];compare:(d:Draft)=>void;comparison:ReactNode;plan:(d:Draft)=>void;section:Section;items:Piece[];available:Piece[];draft:Draft;change:(d:Draft)=>void;profile:Profile;source:ReactNode;
   saveBack?:import("./panel-editor").SaveBack;busy:boolean;demo?:boolean;notify:(v:string)=>void;commit:(body:object)=>Promise<boolean>;count:number}
 function Range({label,value,min,max,change,unit=""}:{label:string;value:number;min:number;max:number;change:(value:number)=>void;unit?:string}){
   return <label className="track"><span>{label}<output>{value}{unit}</output></span>
@@ -103,10 +106,10 @@ function AvatarEditor({initial,before,dirty,flag,sculpting,sculpt,p,set,save,sec
 
   </div>
 }
-export function Room({gate,use3D,idleMotion,openEditor,openSizes,openRotation,onEditorOpen,saveBack,personal,saved,compare,comparison,plan,section,items,available,draft:state,profile,change,source,busy,demo=false,notify,commit,count}:Props){
+export function Room({gate,use3D,idleMotion,openEditor,openSizes,openRotation,openSwap,onEditorOpen,saveBack,personal,saved,compare,comparison,plan,section,items,available,draft:state,profile,change,source,busy,demo=false,notify,commit,count}:Props){
   const [example,openExample]=useState(demo?openSizes:undefined)
   const [panel,setPanel]=useState<"pieces"|"avatar"|"adjust"|"photo"|"sizes">(openEditor?"avatar":example?"sizes":"pieces")
-  useEffect(()=>{if(openEditor||openSizes||openRotation)onEditorOpen?.()},[openEditor,openSizes,openRotation,onEditorOpen])
+  useEffect(()=>{if(openEditor||openSizes||openRotation||openSwap)onEditorOpen?.()},[openEditor,openSizes,openRotation,openSwap,onEditorOpen])
   const workspace=useRef<HTMLDivElement>(null)
   useEffect(()=>{
     if(!workspace.current||!window.matchMedia("(max-width: 690px)").matches)return
@@ -159,8 +162,8 @@ export function Room({gate,use3D,idleMotion,openEditor,openSizes,openRotation,on
   useEffect(()=>{if(panel!=="avatar")beginSculpt(false)},[panel])
   const [query,search]=useState("")
   const [kind,selectKind]=useState("")
-  const [group,choose]=useState<Group|"All">("All")
-  const [outfit,showOutfit]=useState(false)
+  const [group,choose]=useState<Group|"All"|"New samples">("All")
+  const [outfit,showOutfit]=useState(!!demo&&!!openSwap)
   const [large,enlarge]=useState(false)
   const [avatarMenu,showAvatarMenu]=useState(false)
   useEffect(()=>{
@@ -221,7 +224,7 @@ export function Room({gate,use3D,idleMotion,openEditor,openSizes,openRotation,on
   useEffect(()=>{
     if(searchOpen)searchField.current?.querySelector("input")?.focus()
   },[searchOpen])
-  function changeCategory(next:Group|"All",button:HTMLButtonElement,type=""){
+  function changeCategory(next:Group|"All"|"New samples",button:HTMLButtonElement,type=""){
     selectKind(type);choose(next)
     const strip=button.parentElement
     if(strip&&strip.scrollWidth>strip.clientWidth){
@@ -294,9 +297,10 @@ export function Room({gate,use3D,idleMotion,openEditor,openSizes,openRotation,on
   const photo=state.onPhoto?state.photo:undefined
   const selected=panel==="photo"?"photo":worn.find(p=>p.id===active)?.id||worn[0]?.id||""
   const pos=selected==="photo"?state.photoPos||original:state.layout[transformKey(selected,state.view,!!photo)]||original
-  const selectedGroup=group==="One-pieces"&&!available.some(p=>p.group===group)?"All":group
+  const hasNew=available.some(secondSample)
+  const selectedGroup=group==="New samples"&&!hasNew?"All":group==="One-pieces"&&!available.some(p=>p.group===group)?"All":group
   const exact=kind&&available.some(p=>p.kind===kind)?kind:""
-  const filtered=available.filter(p=>(exact?p.kind===exact:selectedGroup==="All"||p.group===selectedGroup)&&matchesSearch(p,query))
+  const filtered=available.filter(p=>(exact?p.kind===exact:selectedGroup==="New samples"?secondSample(p):selectedGroup==="All"||p.group===selectedGroup)&&matchesSearch(p,query))
   const canSave=validSelection(worn,section)
   function update(part:Partial<Draft>){change({...state,...part})}
   const [goal,setGoal]=useState<Focus>(all)
@@ -305,6 +309,13 @@ export function Room({gate,use3D,idleMotion,openEditor,openSizes,openRotation,on
   const [selectedChoice,selectChoice]=useState(0)
   const [pins,setPins]=useState<string[]>([])
   const [swap,showSwap]=useState<{id:string;result?:Proposal}>()
+  const introSwap=useRef(!!demo&&!!openSwap)
+  const swapPanel=useRef<HTMLElement>(null)
+  useEffect(()=>{
+    if(!introSwap.current||!swap?.result)return
+    introSwap.current=false
+    swapPanel.current?.scrollIntoView({block:"nearest"})
+  },[swap?.result])
   const [thinking,wait]=useState(false)
   const [feedback,report]=useState("")
   const [applied,markStyle]=useState<{action:string;before:Styling|undefined}>()
@@ -366,6 +377,17 @@ export function Room({gate,use3D,idleMotion,openEditor,openSizes,openRotation,on
       worker.postMessage(request)
     }catch{fallback()}
   }
+  function beginSwap(){
+    const free=worn.filter(p=>!pins.includes(p.id))
+    const first=free.find(p=>p.unavailable||p.inLaundry)??free.find(p=>p.group==="Shoes")??free[0]
+    if(first)propose(false,first.id)
+    else showSwap({id:""})
+  }
+  // A Help link can show sample alternatives. It never applies a change.
+  useEffect(()=>{
+    if(!demo||!openSwap||!outfit||!swapBase(worn))return
+    beginSwap()
+  },[demo,openSwap])
   function applySwap(index:number){
     const choice=swap?.result?.alternatives?.[index]
     if(!choice||!swap||pins.includes(swap.id)||voting||thinking)return
@@ -524,6 +546,7 @@ export function Room({gate,use3D,idleMotion,openEditor,openSizes,openRotation,on
     if(first&&rack&&rack.scrollTop>0)requestAnimationFrame(()=>{rack.scrollTop+=first.getBoundingClientRect().top-rack.getBoundingClientRect().top-3})
   }
   const split=useStageLayout()
+  usePageTour(panel==="avatar"?"avatar":comparing?"sizes":panel==="photo"||panel==="adjust"?"myPhoto":outfit?"outfit":"room")
   const simpleStage=!photo&&(panel==="pieces"||comparing)
   return <div className="room">
     <div className="heading room-heading">
@@ -607,15 +630,15 @@ export function Room({gate,use3D,idleMotion,openEditor,openSizes,openRotation,on
 
             </div>
             <div className="pills rack-tabs" role="group" aria-label="Clothing categories">
-              <TypeFinder current={selectedGroup} items={available} value={exact} select={(k,button)=>{search("");openSearch(false);changeCategory("All",button,k)}}/>
-              {(["All",...groups.filter(g=>g!=="One-pieces"||available.some(p=>p.group===g))] as const).map(g=><button key={g} className="pill" aria-pressed={!exact&&g===selectedGroup} onClick={e=>changeCategory(g,e.currentTarget)}>{g}</button>)}</div>
+              <TypeFinder current={selectedGroup==="New samples"?"All":selectedGroup} items={available} value={exact} select={(k,button)=>{search("");openSearch(false);changeCategory("All",button,k)}}/>
+              {(["All",...(hasNew?["New samples" as const]:[]),...groups.filter(g=>g!=="One-pieces"||available.some(p=>p.group===g))] as const).map(g=><button key={g} className="pill" aria-pressed={!exact&&g===selectedGroup} onClick={e=>changeCategory(g,e.currentTarget)}>{g}</button>)}</div>
             {!outfit&&feedback&&<div role="status" className="rack-note">{feedback}<button aria-label="Dismiss tip" onClick={()=>report("")}><X size={16}/></button></div>}
             <div className="rack" role="region" aria-label="Clothes" ref={gallery} key={JSON.stringify([selectedGroup,query,exact,available[0]?.id])}>
-            {filtered.map(p=>{
+            {filtered.map((p,i)=>{
               const on=worn.some(q=>q.id===p.id)
               return <div className="rack-choice" key={p.id}><button aria-pressed={on} onClick={()=>tryPiece(p)} aria-label={p.name} title={p.name}>
-                <div className="thumbnail"><PieceImage p={p}/>{on&&<span><Check size={14} strokeWidth={3}/></span>}
-                {p.inLaundry?<small>In laundry</small>:p.unavailable?<small>Paused</small>:p.sample&&available.some(i=>!i.sample)?<small>Sample</small>:null}</div>
+                <RackThumbnail p={p} first={i<8}>{on&&<span><Check size={14} strokeWidth={3}/></span>}
+                {p.inLaundry?<small>In laundry</small>:p.unavailable?<small>Paused</small>:p.sample&&available.some(i=>!i.sample)?<small>Sample</small>:null}</RackThumbnail>
                 <div>{p.name}</div>
                 {sizeText(p)&&<div className="size-meta">{sizeText(p)}</div>}
               </button>
@@ -641,14 +664,11 @@ export function Room({gate,use3D,idleMotion,openEditor,openSizes,openRotation,on
               <div className="compare-foot"><button className="text" disabled={!canSave} onClick={()=>compare({...state,ids:worn.map(p=>p.id)})}><Columns2 size={16}/>Compare this look</button>{comparison}</div>
             </div>
             {tray}
-          {swapBase(worn)&&<section className="one-swap">
+          {swapBase(worn)&&<section className="one-swap" ref={swapPanel}>
             <button type="button" className="swap-toggle" aria-expanded={!!swap} disabled={voting||busy||thinking&&!swap}
               onClick={()=>{
                 if(swap){stop();showSwap(undefined);return}
-                const free=worn.filter(p=>!pins.includes(p.id))
-                const first=free.find(p=>p.unavailable||p.inLaundry)??free.find(p=>p.group==="Shoes")??free[0]
-                if(first)propose(false,first.id)
-                else showSwap({id:""})
+                beginSwap()
               }}><ArrowLeftRight size={17}/>Swap one piece<ChevronDown size={17}/></button>
             {swap&&(!swap.id?<p role="status">Every piece is pinned. Unpin one to swap it.</p>:<>
               <label>Replace
@@ -657,6 +677,9 @@ export function Room({gate,use3D,idleMotion,openEditor,openSizes,openRotation,on
                 </select>
               </label>
               <p role="status">{thinking?"Checking your wardrobe…":swap.result?.alternatives?.length?"Choose a replacement. Everything else stays on.":swap.result?.reason||"Select another piece or try again."}</p>
+              {!!swap.result?.alternatives?.length&&<CompareSwaps key={swap.id} original={worn} replace={swap.id}
+                options={swap.result.alternatives} styling={state.styling} mode={state.view} three={use3D}
+                profile={profile} section={section} disabled={busy||thinking||voting} apply={applySwap}/>}
               {swap.result?.alternatives?.length?<div className="swap-tiles">
                 {swap.result.alternatives.map((choice,i)=>{
                   const next=choice.pieces.find(p=>!worn.some(q=>q.id===p.id))
@@ -839,4 +862,15 @@ function Advice({items,styling,goal,apply}:{items:Piece[];styling?:Styling;goal:
     <ul>{steps.map(step=><li key={step.action}><strong>{step.action}.</strong> {step.why}</li>)}</ul>
     <button type="button" className="btn primary" disabled={applied} onClick={()=>apply(values)}>{applied?<><Check size={15}/>Styling applied</>:"Apply styling"}</button>
   </details>
+}
+
+function RackThumbnail({p,first,children}:{p:Piece;first:boolean;children:ReactNode}){
+  const ref=useRef<HTMLDivElement>(null)
+  const [visible,show]=useState(false)
+  useEffect(()=>{
+    const card=ref.current
+    if(!card||first||visible)return
+    return nearRack(card.closest(".rack"),card,()=>show(true))
+  },[first,visible])
+  return <div className="thumbnail" ref={ref}>{(first||visible)&&<PieceImage p={p}/>}{children}</div>
 }

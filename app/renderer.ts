@@ -120,8 +120,22 @@ export function shoeFrame(scale:number,aspect:number,step:number,poise:number,sh
   const range=Math.max(218*scale,(152+step*78+poise*39+Math.abs(shift)*17)/Math.max(.5,aspect))
   return {range,top:range*.82}
 }
-export type Controls={auto?:boolean;feet?:boolean;angle:number;playing:boolean;pose:Pose;zoom:boolean;lower?:boolean;headshot?:boolean;reduced:boolean}
-export function studio(canvas:HTMLCanvasElement,lost:()=>void,slow:()=>void){
+export type Inspection="Waist"|"Left cuff"|"Right cuff"
+// Project the actual moving wrist into the same camera plane as the rasterizer.
+// Left and right belong to the wearer, including when viewed from the back.
+export function inspectionFrame(model:Model,area:Inspection,angle:number,scale:number,aspect:number){
+  const waist=area==="Waist",side=area==="Left cuff"?1:-1
+  const joint=model.rig.getBoneByName(waist?"spine":"elbow"+side)!
+  const point=waist?new T.Vector3(0,-12,0):new T.Vector3(side*5,-72,8)
+  point.applyMatrix4(joint.matrixWorld)
+  const center=point.x*Math.cos(angle)+point.z*Math.sin(angle)
+  const range=Math.max((waist?222:165)*scale,(waist?166:89)/Math.max(.5,aspect))
+  const top=point.y/model.group.scale.y*scale+range*.5
+  return {top,range,center}
+}
+export type Controls={inspection?:Inspection;auto?:boolean;feet?:boolean;angle:number;playing:boolean;pose:Pose;zoom:boolean;lower?:boolean;headshot?:boolean;reduced:boolean}
+export function studio(canvas:HTMLCanvasElement,lost:()=>void,slow:()=>void,firstDraw?:(detailed:boolean,software:boolean)=>void){
+  let detailed=false,reported=-1
   const ctx=canvas.getContext("webgl2",{antialias:true,alpha:true,premultipliedAlpha:true})
   const gpu=ctx?new T.WebGLRenderer({context:ctx,canvas,alpha:true,antialias:true}):null
   const scene=new T.Scene(),camera=new T.OrthographicCamera(-175,175,660,0,.1,3000)
@@ -131,10 +145,11 @@ export function studio(canvas:HTMLCanvasElement,lost:()=>void,slow:()=>void){
   let width=0,height=0,tier:Tier="performance",stalls=0
   let frame:ImageData|undefined,paint:ReturnType<typeof raster>|undefined
   const budget=turnBudget()
-  let lowResolution=false
-  function size(moving:boolean){
+  let lowResolution=false,underPressure=false
+  function size(moving:boolean,adaptive:boolean){
+    underPressure=adaptive
     lowResolution=moving
-    const next=turnBuffer(tier,canvas.clientHeight||440,window.devicePixelRatio,!gpu,moving,!!config.auto)
+    const next=turnBuffer(tier,canvas.clientHeight||440,window.devicePixelRatio,!gpu,moving,!!config.auto,adaptive)
     // A close-up needs room for elbows. Use spare horizontal canvas space
     // without changing the visible height, and cap work on wide screens.
     if(config.zoom&&canvas.clientHeight>0)next.width=Math.max(next.width,Math.floor(next.height*Math.min(.88,canvas.clientWidth/canvas.clientHeight)))
@@ -181,11 +196,11 @@ export function studio(canvas:HTMLCanvasElement,lost:()=>void,slow:()=>void){
     const started=test?performance.now():0
     // Auto can temporarily lower pixel count on a sustained slow turn.
     // Keep inspection views sharp and skip short, reduced-motion turns.
-    const adaptive=budget.next(t,!!gpu&&!!config.auto&&tier!=="high"&&!!rotating&&
+    const adaptive=budget.next(t,!!config.auto&&tier!=="high"&&!!rotating&&
       !config.zoom&&!config.headshot&&(!!test||!config.reduced))
     const movingBuffer=gpu?adaptive:!!test||(!config.reduced&&!!rotating)
     if(test&&adaptive)test.light++
-    if(dirty||movingBuffer!==lowResolution)size(movingBuffer)
+    if(dirty||movingBuffer!==lowResolution||adaptive!==underPressure)size(movingBuffer,adaptive)
     const dt=Math.min(.11,(t-last)*.001)
     last=t;dirty=false
     const phase=test?.meter.phase(t)??0
@@ -208,7 +223,8 @@ export function studio(canvas:HTMLCanvasElement,lost:()=>void,slow:()=>void){
     const playing=test?.moving??config.playing
     if(playing)time+=dt
     model.pose(time,shift,step,inspect,poise,drag,playing,walk)
-    let crop=config.headshot?{top:scale*645,range:scale*210}:undefined
+    let crop:{range:number;top:number;center?:number}|undefined=config.headshot?{top:scale*645,range:scale*210}:undefined
+    if(config.zoom&&config.inspection&&!crop)crop=inspectionFrame(model,config.inspection,angle,scale,width/height)
     if(footFocus&&!crop){
       const base=framing(scale,focus,lower)
       const end=shoeFrame(scale,width/height,step+walk,poise,shift)
@@ -218,7 +234,8 @@ export function studio(canvas:HTMLCanvasElement,lost:()=>void,slow:()=>void){
       const {range,top}=crop??framing(scale,focus,lower)
       camera.top=top
       camera.bottom=camera.top-range
-      camera.left=-range*width/height*.5;camera.right=-camera.left
+      const center=crop?.center??0
+      camera.left=center-range*width/height*.5;camera.right=center+range*width/height*.5
       camera.position.set(-Math.sin(angle)*1100,0,Math.cos(angle)*1100)
       camera.lookAt(0,0,0)
       camera.updateProjectionMatrix()
@@ -229,6 +246,10 @@ export function studio(canvas:HTMLCanvasElement,lost:()=>void,slow:()=>void){
       cpu!.putImageData(frame,0,0)
     }
     canvas.dataset.ready=gpu?"webgl":"software"
+    if(firstDraw&&Number(detailed)>reported){
+      reported=Number(detailed)
+      firstDraw(detailed,!gpu)
+    }
     if(test){
       const submitted=performance.now()
       const sample=test.meter.submitted(submitted,submitted-started)
@@ -282,13 +303,14 @@ export function studio(canvas:HTMLCanvasElement,lost:()=>void,slow:()=>void){
       tier=next;stalls=0
       const old=model
       model=buildRig(body,maps,continuous,back,tier,old,form)
+      detailed=!!form
       scale=body.scale
       if(old){scene.remove(old.group);old.dispose()}
       scene.add(model.group)
       dirty=true;schedule()
     },
     update(next:Controls){
-      if(test&&(["angle","zoom","pose","headshot","lower","feet","auto"] as const).some(k=>config[k]!==next[k])){
+      if(test&&(["angle","zoom","pose","headshot","lower","feet","auto","inspection"] as const).some(k=>config[k]!==next[k])){
         interrupt("The view changed. Start a new test when ready.")
       }
       config=next

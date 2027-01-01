@@ -21,6 +21,8 @@ import {quickFinish} from "./finish"
 import {BulkAdd} from "./bulk"
 import {catalogSamples,visibleSamples,matchesCollection} from "./catalog"
 import {Tutorial} from "./tutorial"
+import {TourScope,HeaderTour,sawOverview} from "./section-tour"
+import {destinations,matching} from "./section-guides"
 import {useCloud,type Cloud,type SignedIn} from "./cloud"
 import {AccountButton,Welcome,useInstall,type Install} from "./account"
 import {Calendar} from "./calendar"
@@ -112,7 +114,7 @@ function Navigation({page,navigate,run,laundry,shelf}:{page:Page;navigate:(p:Pag
       <LayoutGrid size={20}/><span>Menu</span><span className="nav-short">Menu</span><ChevronDown size={16}/>
     </button>
     </nav>
-    {open&&<Modal title="Menu" close={()=>toggle(false)}>
+    {open&&<Modal tour="menu" title="Menu" close={()=>toggle(false)}>
       <div className="app-menu" id="other-links" ref={menu} onKeyDown={e=>{
       const list=Array.from(menu.current?.querySelectorAll<HTMLElement>("input,button,a")??[])
       const index=list.indexOf(document.activeElement as HTMLElement)
@@ -176,6 +178,7 @@ function Wardrobe({current:active,cloud,install}:{current:SignedIn;cloud:Cloud;i
       guideFailed(true)
       if(action!=="close")return
     }
+    if(!full.guided)sawOverview(active.account.tag)
     showGuide(false)
     if(action==="add")add()
     if(action==="samples"){changeSource(demo);setFocus(all);setPin("");modeChange("Top picks");navigate("Dressing Room")}
@@ -554,7 +557,7 @@ function Wardrobe({current:active,cloud,install}:{current:SignedIn;cloud:Cloud;i
       {!samplesHidden&&needsMore&&page===pages[0]&&!(matchId&&anchor?.id===matchId&&mode==="Top picks")&&<button className="text" onClick={()=>style(anchor||items.find(x=>availableForMatching(x))!,mix)} disabled={!anchor&&!items.some(x=>availableForMatching(x))}>Try with samples</button>}
     </div>
   }
-  return <SaveContext.Provider value={{issue,busy,dismiss:()=>setIssue(undefined)}}><Stars.Provider value={{ids:full.favorites,toggle:toggleStar,busy}}>
+  return <TourScope account={active.account.tag}><SaveContext.Provider value={{issue,busy,dismiss:()=>setIssue(undefined)}}><Stars.Provider value={{ids:full.favorites,toggle:toggleStar,busy}}>
     <a className="skip-link" href="#content">Skip to content</a>
     <header><div className="shell bar member-bar">
       <div className="identity"><button className="home" onClick={()=>leave(()=>navigate("Overview"))} aria-label="Drape home"><Brand/></button>
@@ -562,6 +565,7 @@ function Wardrobe({current:active,cloud,install}:{current:SignedIn;cloud:Cloud;i
       </div>
       <Navigation page={page} shelf={shelf} navigate={p=>leave(()=>navigate(p))} run={name=>leave(()=>launch(name))} laundry={!!settings.laundry}/>
       <div className="user-actions">
+        {!guide&&<HeaderTour topic={page==="Mix & Match"?matching[mode]:destinations[page]}/>}
         <button className="btn dark add" aria-label="Add item" title="Add item" onClick={()=>leave(add)}><Plus size={19} strokeWidth={2.1}/><span>Add item</span></button>
         <AccountButton open={dialog?.kind==="settings"} show={()=>leave(showSettings)} current={active} cloud={cloud}/>
       </div>
@@ -694,7 +698,7 @@ function Wardrobe({current:active,cloud,install}:{current:SignedIn;cloud:Cloud;i
     {dialog?.kind==="edit"&&<Modal wide title={dialog.piece?"Edit item":"Add an item"} close={close}>
       <EditItem key={dialog.piece?JSON.stringify(dialog.piece):"add"} reload={piece=>{setIssue(undefined);setDialog({kind:"edit",piece})}} tagging={collection==="Both"} entry={dialog.entry} avatarSection={section} preview3D={settings.use3D} bulk={dialog.piece?undefined:bulk} pieces={full.pieces} profiles={full.profiles} section={defaultTag} piece={dialog.piece} busy={busy} affected={[...data.saved,...full.designs].some(s=>s.ids.includes(dialog.piece?.id||""))} submit={savePiece} remove={()=>dialog.piece&&remove(dialog.piece)}/>
     </Modal>}
-    {current&&<Modal title={current.name} close={close}>
+    {current&&<Modal tour="item" title={current.name} close={close}>
       <div className="inset item-info"><div className="item-img"><PieceImage p={current}/><Favorite p={current} full/></div>
         <div className="over">{sectionOf(current)} · {current.sample?"Sample · ":""}{current.group}</div><h2>{current.name}</h2>
         <div className="traits"><span className="color" style={{backgroundColor:palette[current.color]}}/>{current.color}<i/>{current.kind}<i/>{current.pattern}{!["Shoes","Accessories"].includes(current.group)&&<><i/>{current.fit}</>}</div>
@@ -731,7 +735,7 @@ function Wardrobe({current:active,cloud,install}:{current:SignedIn;cloud:Cloud;i
         {!samplesHidden&&!current.sample&&availableForMatching(current)&&source!==mix&&<button className="text more-sample" onClick={()=>style(current,mix)}>Try with samples</button>}
       </div>
     </Modal>}
-    {selected&&dialog?.kind==="look"&&<Modal title={selected.title} wide close={close}>
+    {selected&&dialog?.kind==="look"&&<Modal tour="look" title={selected.title} wide close={close}>
       <div className={"detail theme"+dialog.index%3}>
         <div className="board"><Flatlay look={selected}/><Match score={selected.score}/></div>
         <div className="info"><div className="over">{selected.occasion}</div><h2>{selected.title}</h2>
@@ -759,5 +763,5 @@ function Wardrobe({current:active,cloud,install}:{current:SignedIn;cloud:Cloud;i
       <button className="clear-query" aria-label="Dismiss undo" onClick={()=>undoHistory([])}><X size={17}/></button>
     </div>}
     {toast&&<Notice text={toast.text}/>}
-  </Stars.Provider></SaveContext.Provider>
+  </Stars.Provider></SaveContext.Provider></TourScope>
 }

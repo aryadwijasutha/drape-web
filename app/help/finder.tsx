@@ -8,9 +8,11 @@ import "./guide.css"
 
 const icons=[PersonStanding,Ruler,Camera,Shirt,CalendarDays,UserRound]
 const cues=["Avatar, camera, mobile","Sizes, shoes, fabric","Cutouts, uploads, types","Find, restore, laundry","Matching, trips, calendar","Access, profile, settings"]
-const frequent=["cutout","sizes","mobile","teach","restore","trip"]
+const frequent=["swap","cutout","paste","mobile","restore","trip"]
 function detail(slug:Topic["slug"],demo:boolean){
   const answer=answers[slug]
+  if(demo&&slug==="compare")return <>{answer} <a href="/demo?look=1&view=compare">Compare three sample outfits</a></>
+  if(demo&&slug==="swap")return <>{answer} <a href="/demo?look=0&view=swap">Try a sample swap</a></>
   if(slug==="types"){
     if(!demo)return "Choose Types above the clothing grid to look for a garment. You can search by name or try kemeja, rok or kerudung."
     const [a,b]=answer.split("sample dressing room")
